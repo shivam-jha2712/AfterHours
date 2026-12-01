@@ -25,7 +25,7 @@ function createGameAudio(button, status, slider, level) {
     if (hasNativeVolume) music.volume = volume;
     if (gain) gain.gain.setTargetAtTime(volume, musicContext.currentTime, .02);
     music.muted = value === 0;
-    slider.style.setProperty('--burn', value + '%');
+    slider.parentElement.style.setProperty('--burn', value + '%');
     level.textContent = value + '%';
   }
 
@@ -103,6 +103,7 @@ function createGameAudio(button, status, slider, level) {
     }
   };
 }
+
 
 
 

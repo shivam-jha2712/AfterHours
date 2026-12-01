@@ -9,6 +9,7 @@ const html = readFileSync('index.html', 'utf8').replace('/* APP_STYLE */', () =>
   .replace('/* TABLE_VIEW */', () => readFileSync('table-view.js', 'utf8'));
 const files = {
   '/hero.jpg': ['hero.jpg', 'image/jpeg'],
+  '/cigar-wrapper.png': ['media/cigar-wrapper.png', 'image/png'],
   '/roles.jpg': ['roles.jpg', 'image/jpeg'],
   '/avatars.jpg': ['media/avatars.jpg', 'image/jpeg'],
   '/favicon.ico': ['icons/favicon.ico', 'image/vnd.microsoft.icon'],
@@ -54,6 +55,7 @@ assets[moduleRoute] = {
 
 const definitions = 'const html = ' + JSON.stringify(html) + ';\nconst assets = ' + JSON.stringify(assets) + ';\n';
 writeFileSync('dist/server/index.js', definitions + readFileSync('game.js', 'utf8'));
+
 
 
 
