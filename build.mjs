@@ -1,4 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-const html = readFileSync('index.html', 'utf8');
+
+const style = readFileSync('style.css', 'utf8').trim();
+const html = readFileSync('index.html', 'utf8').replace('/* APP_STYLE */', () => style);
+const hero = readFileSync('hero.jpg').toString('base64');
+const definitions = 'const html = ' + JSON.stringify(html) + ';\nconst hero = ' + JSON.stringify(hero) + ';\n';
 mkdirSync('dist/server', { recursive: true });
-writeFileSync('dist/server/index.js', 'const html = ' + JSON.stringify(html) + ';\n' + readFileSync('game.js', 'utf8'));
+writeFileSync('dist/server/index.js', definitions + readFileSync('game.js', 'utf8'));
