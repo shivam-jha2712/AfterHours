@@ -9,19 +9,41 @@
 <title>After Hours</title>
 <style>/* APP_STYLE */</style>
 <main>
-<nav><span class="brand"><span aria-hidden="true">&#9670;</span>After Hours</span><span class="tag">Online multiplayer &middot; 4&ndash;16 players</span><button type="button" class="secondary sound-button" id="sound" aria-pressed="false">Sound off</button></nav>
+<nav class="site-nav" aria-label="Main navigation">
+  <a href="/" class="brand"><img src="/icons/icon-192.png" alt="" width="34" height="34">After Hours</a>
+  <div class="nav-actions"><a href="#rules">How to play</a><button type="button" class="secondary sound-button" id="sound" aria-pressed="false">Enable sound</button></div>
+  <span id="soundStatus" class="sr-only" role="status"></span>
+</nav>
 <p id="error" role="status"></p>
 <div class="shell">
-<header class="hero"><p class="kicker">Social deduction</p><h1>After Hours</h1><p>Spies are hiding among the crew. Find them before they take over.</p></header>
-<section id="entry" class="panel">
-<h2>Find your crew</h2><p>Start a room or join with a code. Play as a guest.</p>
-<form id="joinForm">
-<label>Nickname<input id="name" required maxlength="24" autocomplete="nickname"></label>
-<label>Room code<input id="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="Enter 4 digits"></label>
-<div class="row actions"><button type="submit">Join room</button><button type="button" class="secondary" id="host">Host a room</button></div>
-</form>
-</section>
-</div><div id="game" hidden>
+  <header class="hero">
+    <div class="hero-copy">
+      <p class="kicker">Live social deduction</p>
+      <h1>After<br><em>Hours.</em></h1>
+      <p>Someone in your crew is a Spy. By morning, someone might be gone.</p>
+      <ul class="hero-facts" aria-label="Game details"><li>4&ndash;16 players</li><li>Play in your browser</li><li>No account needed</li></ul>
+    </div>
+  </header>
+  <section id="entry" class="panel">
+    <div class="room-intro"><p class="kicker">Game lobby</p><h2>Get the crew together.</h2></div>
+    <div class="room-switch" role="group" aria-label="Room options">
+      <button type="button" id="hostMode" aria-pressed="true">Host a room</button>
+      <button type="button" id="joinMode" aria-pressed="false">Join a room</button>
+    </div>
+    <form id="joinForm">
+      <p id="roomHelp">Start a room and share its four-digit code with your crew.</p>
+      <label>Nickname<input id="name" required maxlength="24" autocomplete="nickname" placeholder="Enter your nickname"></label>
+      <label id="pinField" hidden>Room code<input id="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="4 digits"></label>
+      <button type="submit" id="enterRoom">Create room</button>
+    </form>
+    <a class="guide-link" href="#rules">New here? Read the rules</a>
+  </section>
+</div>
+<section class="phase-strip" aria-label="Round overview">
+  <div><span>01</span><p><strong>Night</strong>Spies pick. The Medic protects.</p></div>
+  <div><span>02</span><p><strong>Discussion</strong>Talk through what happened.</p></div>
+  <div><span>03</span><p><strong>Vote</strong>Decide who goes.</p></div>
+</section><div id="game" hidden>
 <section class="panel room-bar"><div class="row spread"><div><span class="room-label">Room code</span><strong id="roomCode"></strong></div><div class="row"><button id="invite" class="secondary">Copy invite</button><button id="leave" class="secondary">Exit to lobby</button></div></div>
 </section>
 <section class="panel">
@@ -53,7 +75,7 @@
 <script>/* GAME_AUDIO */
 
 const el = id => document.getElementById(id);
-const audio = createGameAudio(el('sound'));
+const audio = createGameAudio(el('sound'), el('soundStatus'));
 const set = (id, value) => { el(id).textContent = value; };
 const list = (id, items) => el(id).replaceChildren(...items.map(text => {
   const li = document.createElement('li'); li.textContent = text; return li;
@@ -152,11 +174,27 @@ function render() {
   timer();
 }
 
+let roomMode;
+function setRoomMode(mode) {
+  roomMode = mode;
+  const joining = mode === 'join';
+  el('hostMode').setAttribute('aria-pressed', String(!joining));
+  el('joinMode').setAttribute('aria-pressed', String(joining));
+  el('pinField').hidden = !joining;
+  el('pin').required = joining;
+  el('pin').disabled = !joining;
+  set('enterRoom', joining ? 'Join room' : 'Create room');
+  set('roomHelp', joining ? "Enter the four-digit code from your host." : 'Start a room and share its four-digit code with your crew.');
+}
+el('hostMode').onclick = () => setRoomMode('create');
+el('joinMode').onclick = () => setRoomMode('join');
+setRoomMode(el('pin').value ? 'join' : 'create');
 el('joinForm').onsubmit = event => {
   event.preventDefault();
-  send('join', { code: el('pin').value, name: el('name').value });
+  const data = { name: el('name').value };
+  if (roomMode === 'join') data.code = el('pin').value;
+  send(roomMode, data);
 };
-el('host').onclick = () => { if (el('name').reportValidity()) send('create', { name: el('name').value }); };
 el('start').onclick = () => send('start');
 el('leave').onclick = () => { if (!busy) reset(); };
 el('invite').onclick = async () => {
@@ -170,6 +208,7 @@ setInterval(() => { if (seat) send('state'); }, 1800);
 setInterval(timer, 250);
 </script>
 </html>
+
 
 
 

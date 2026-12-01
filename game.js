@@ -175,9 +175,26 @@ export default {
     if (path === '/') return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     if (Object.hasOwn(assets, path)) {
       const { type, data } = assets[path];
-      return new Response(Uint8Array.from(atob(data), character => character.charCodeAt(0)), {
-        headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=86400' }
-      });
+      const bytes = Uint8Array.from(atob(data), character => character.charCodeAt(0));
+      const headers = new Headers({ 'Content-Type': type, 'Cache-Control': 'public, max-age=86400' });
+      if (type === 'audio/wav') {
+        headers.set('Accept-Ranges', 'bytes');
+        const requested = request.headers.get('Range');
+        if (requested) {
+          const match = /^bytes=(\d*)-(\d*)$/.exec(requested);
+          const start = match?.[1] ? Number(match[1]) : Math.max(0, bytes.length - Number(match?.[2]));
+          const end = match?.[1] && match[2] ? Math.min(bytes.length - 1, Number(match[2])) : bytes.length - 1;
+          if (!match || !Number.isSafeInteger(start) || start > end) {
+            headers.set('Content-Range', 'bytes */' + bytes.length);
+            return new Response(null, { status: 416, headers });
+          }
+          headers.set('Content-Range', 'bytes ' + start + '-' + end + '/' + bytes.length);
+          headers.set('Content-Length', end - start + 1);
+          return new Response(request.method === 'HEAD' ? null : bytes.slice(start, end + 1), { status: 206, headers });
+        }
+      }
+      headers.set('Content-Length', bytes.length);
+      return new Response(request.method === 'HEAD' ? null : bytes, { headers });
     }
     if (path !== '/api') return new Response('Not found', { status: 404 });
     try { return await api(request, env.DB); }
@@ -187,6 +204,7 @@ export default {
     }
   }
 };
+
 
 
 

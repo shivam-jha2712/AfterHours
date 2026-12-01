@@ -1,106 +1,53 @@
-function createGameAudio(button) {
-  const AudioEngine = window.AudioContext || window.webkitAudioContext;
-  const preferenceKey = 'after-hours-sound';
-  let wanted = false;
-  let context, master, music, effects, interval;
-  let nextBeat = 0;
-  let beat = 0;
+function createGameAudio(button, status) {
+  const music = new Audio('/audio/music.wav');
+  const effects = new Audio();
+  music.loop = true;
+  music.volume = .25;
+  effects.volume = .48;
+  effects.preload = 'none';
   let previous;
-
-  try { wanted = localStorage.getItem(preferenceKey) === 'on'; } catch {}
-  const active = () => context?.state === 'running' && wanted;
-  const chords = [[45, 52, 55, 59], [41, 48, 52, 55], [43, 50, 53, 57], [40, 47, 50, 56]];
-  const riffs = {
-    night: [52, 48, 45],
-    elimination: [45, 36, 31],
-    discussion: [55, 60, 64],
-    vote: [52, 57, 52],
-    end: [45, 52, 57, 64]
-  };
+  let pending = false;
 
   function reflect() {
-    button.textContent = active() ? 'Sound on' : 'Sound off';
-    button.setAttribute('aria-pressed', String(active()));
+    if (pending) return;
+    const playing = !music.paused && !music.error;
+    button.textContent = playing ? 'Mute sound' : 'Enable sound';
+    button.setAttribute('aria-pressed', String(playing));
   }
 
-  function tone(destination, note, time, duration, volume, shape = 'sine') {
-    const wave = context.createOscillator();
-    const envelope = context.createGain();
-    wave.type = shape;
-    wave.frequency.value = 440 * 2 ** ((note - 69) / 12);
-    envelope.gain.setValueAtTime(.0001, time);
-    envelope.gain.exponentialRampToValueAtTime(volume, time + .035);
-    envelope.gain.exponentialRampToValueAtTime(.0001, time + duration);
-    wave.connect(envelope).connect(destination);
-    wave.start(time);
-    wave.stop(time + duration + .02);
-  }
-
-  function fillMusic() {
-    if (!active() || document.hidden) return;
-    const now = context.currentTime;
-    if (nextBeat < now) nextBeat = now + .04;
-    while (nextBeat < now + .32) {
-      const chord = chords[Math.floor(beat / 4) % chords.length];
-      const position = beat % 4;
-      if (position === 0) tone(music, chord[0], nextBeat, 1.5, .09);
-      if (position !== 1) tone(music, chord[position] + 12, nextBeat, .95, .046, 'triangle');
-      if (position === 2) tone(music, chord[1], nextBeat + .12, .7, .033);
-      nextBeat += .76;
-      beat++;
+  button.onclick = async () => {
+    if (pending) return;
+    if (!music.paused) {
+      music.pause();
+      effects.pause();
+      status.textContent = 'Sound muted.';
+      reflect();
+      return;
     }
-  }
+    pending = true;
+    button.textContent = 'Starting sound...';
+    status.textContent = '';
+    try {
+      music.muted = false;
+      if (music.error) music.load();
+      await music.play();
+      status.textContent = 'Sound enabled.';
+    } catch {
+      status.textContent = 'Sound could not start. Try enabling it again.';
+    } finally {
+      pending = false;
+      reflect();
+    }
+  };
+  music.addEventListener('pause', reflect);
+  music.addEventListener('playing', reflect);
+  music.addEventListener('error', reflect);
 
   function cue(name) {
-    if (!active() || document.hidden) return;
-    const start = context.currentTime + .02;
-    riffs[name].forEach((note, index) => tone(effects, note, start + index * .15, .62, .12, 'triangle'));
+    if (music.paused || music.error) return;
+    effects.src = '/audio/' + name + '.wav';
+    effects.play().catch(() => {});
   }
-
-  async function sync() {
-    if (!AudioEngine || !wanted) return;
-    if (!context) {
-      context = new AudioEngine();
-      master = context.createGain();
-      music = context.createGain();
-      effects = context.createGain();
-      music.gain.value = .42;
-      effects.gain.value = .62;
-      master.gain.value = .6;
-      music.connect(master);
-      effects.connect(master);
-      master.connect(context.destination);
-    }
-    await context.resume();
-    clearInterval(interval);
-    interval = setInterval(fillMusic, 140);
-    fillMusic();
-    reflect();
-  }
-
-  button.disabled = !AudioEngine;
-  button.onclick = async () => {
-    wanted = !active();
-    try { localStorage.setItem(preferenceKey, wanted ? 'on' : 'off'); } catch {}
-    try {
-      if (wanted) await sync();
-      else {
-        clearInterval(interval);
-        await context?.suspend();
-      }
-    } catch {
-      wanted = false;
-    }
-    reflect();
-  };
-  document.addEventListener('click', event => {
-    if (wanted && !context && event.target !== button) sync().catch(reflect);
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (!context) return;
-    master.gain.setTargetAtTime(document.hidden ? .0001 : .6, context.currentTime, .03);
-  });
-  reflect();
 
   return {
     update(room, code) {
@@ -110,10 +57,9 @@ function createGameAudio(button) {
         const entry = room.log[0] || '';
         const eliminated = next.logLength > previous.logLength && entry.includes(' was removed. Role: ');
         if (eliminated) cue('elimination');
-        else if (Object.hasOwn(riffs, next.phase)) cue(next.phase);
+        else if (['night', 'discussion', 'vote', 'end'].includes(next.phase)) cue(next.phase);
       }
       previous = next;
     }
   };
 }
-

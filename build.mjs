@@ -1,5 +1,6 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { audioAssets } from './sound-assets.mjs';
 
 const style = readFileSync('style.css', 'utf8').trim();
 const html = readFileSync('index.html', 'utf8').replace('/* APP_STYLE */', () => style)
@@ -24,5 +25,12 @@ for (const [route, [source, type]] of Object.entries(files)) {
   copyFileSync(source, destination);
   assets[route] = { type, data: readFileSync(source).toString('base64') };
 }
+mkdirSync('dist/client/audio', { recursive: true });
+for (const [name, data] of Object.entries(audioAssets())) {
+  const route = '/audio/' + name + '.wav';
+  writeFileSync('dist/client' + route, data);
+  assets[route] = { type: 'audio/wav', data: data.toString('base64') };
+}
 const definitions = 'const html = ' + JSON.stringify(html) + ';\nconst assets = ' + JSON.stringify(assets) + ';\n';
 writeFileSync('dist/server/index.js', definitions + readFileSync('game.js', 'utf8'));
+
