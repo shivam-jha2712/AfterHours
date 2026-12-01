@@ -48,6 +48,15 @@
       <p id="roomHelp">Start a room and share its four-digit code with your crew.</p>
       <label>Nickname<input id="name" required maxlength="24" autocomplete="nickname" placeholder="Enter your nickname"></label>
       <label id="pinField" hidden>Room code<input id="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="4 digits"></label>
+      <label id="mafiaField">Mafia members
+        <select id="mafiaCount" aria-describedby="mafiaHelp">
+          <option value="">Auto (based on room size)</option>
+          <option value="1">1 Mafia member</option>
+          <option value="2">2 Mafia members</option>
+          <option value="3">3 Mafia members</option>
+        </select>
+        <small id="mafiaHelp">Auto deals 1 with 4&ndash;8 players and 2 with 9&ndash;16.</small>
+      </label>
       <details class="avatar-picker">
         <summary><span id="chosenAvatar" class="avatar" aria-hidden="true"></span><span>Choose your portrait<small id="avatarName"></small></span></summary>
         <div id="avatarGrid" class="avatar-grid" role="group" aria-label="Portrait choices"></div>
@@ -218,7 +227,7 @@ function renderResult(winner) {
 }
 
 function render() {
-  const { phase, round, role, alive, acted, host, me, players, log, winner, instruction } = state;
+  const { phase, round, role, alive, acted, host, me, players, log, winner, instruction, mafiaCount, minimumPlayers = 4 } = state;
   el('entry').hidden = true;
   el('game').hidden = false;
   document.body.classList.add('in-game');
@@ -228,7 +237,8 @@ function render() {
   set('phase', { lobby: 'Waiting for players', night: 'Night ' + round, discussion: 'Discussion ' + round, vote: 'Voting ' + round, end: winner === 'Mafia' ? 'Mafia wins' : 'Crew and Medic win' }[phase]);
   const canPick = alive && (phase === 'vote' || phase === 'night' && (role === 'Mafia' || role === 'Medic'));
   const description = {
-    lobby: players.length + ' players joined. Share the room code to invite more.',
+    lobby: players.length + ' joined · ' + mafiaCount + ' Mafia ' + (mafiaCount === 1 ? 'member' : 'members') + '. ' +
+      (players.length < minimumPlayers ? 'At least ' + minimumPlayers + ' players are needed to start.' : 'Share the room code to invite more.'),
     night: canPick ? (role === 'Medic' ? 'Who do you want to protect?' : 'Who should the Mafia eliminate?') : 'Wait for the night to end.',
     discussion: 'Discuss what happened in room chat or your call. Voting opens when the timer ends.',
     vote: 'Vote for someone to eliminate. A tie leaves everyone in.',
@@ -244,7 +254,7 @@ function render() {
     : 'You are out. You can still follow the match.');
   renderChat(state);
   el('start').hidden = !(host && ['lobby', 'end'].includes(phase));
-  el('start').disabled = players.length < 4;
+  el('start').disabled = players.length < minimumPlayers;
   set('start', phase === 'end' ? 'Play again' : 'Start game');
   el('players').replaceChildren(...players.map(p => {
     const item = document.createElement('li');
@@ -367,12 +377,19 @@ function setRoomMode(mode) {
   const joining = mode === 'join';
   el('hostMode').setAttribute('aria-pressed', String(!joining));
   el('joinMode').setAttribute('aria-pressed', String(joining));
+  el('mafiaField').hidden = joining;
+  el('mafiaCount').disabled = joining;
   el('pinField').hidden = !joining;
   el('pin').required = joining;
   el('pin').disabled = !joining;
   set('enterRoom', joining ? 'Join room' : 'Create room');
   set('roomHelp', joining ? "Enter the four-digit code from your host." : 'Start a room and share its four-digit code with your crew.');
 }
+el('mafiaCount').onchange = () => {
+  const count = Number(el('mafiaCount').value);
+  set('mafiaHelp', count ? 'Requires at least ' + Math.max(4, 2 * count + 1) + ' players.'
+    : 'Auto deals 1 with 4–8 players and 2 with 9–16.');
+};
 el('hostMode').onclick = () => setRoomMode('create');
 el('joinMode').onclick = () => setRoomMode('join');
 setRoomMode(el('pin').value ? 'join' : 'create');
@@ -380,6 +397,7 @@ el('joinForm').onsubmit = event => {
   event.preventDefault();
   const data = { name: el('name').value, avatar: selectedAvatar };
   if (roomMode === 'join') data.code = el('pin').value;
+  else if (el('mafiaCount').value) data.mafiaCount = Number(el('mafiaCount').value);
   send(roomMode, data);
 };
 el('start').onclick = () => send('start');

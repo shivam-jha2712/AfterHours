@@ -17,11 +17,21 @@ function canChat(room, player) {
     (player.alive && ['discussion', 'vote'].includes(room.phase));
 }
 
+function mafiaCount(room) {
+  return room.mafiaCount ?? (room.players.length > 8 ? 2 : 1);
+}
+
+function minimumPlayers(room) {
+  // Crew must begin with more players than Mafia.
+  return Math.max(4, 2 * mafiaCount(room) + 1);
+}
+
 function snapshot(room, me) {
   const canSeeRole = p => room.phase === 'end' || !p.alive || (me.role === 'Mafia' && p.role === me.role);
   const { phase, round, ends, log, winner } = room;
   return {
     phase, round, ends, log, winner, host: room.host === me.id,
+    mafiaCount: mafiaCount(room), minimumPlayers: minimumPlayers(room),
     chat: room.chat || [], canChat: canChat(room, me), avatar: me.avatar ?? 0,
     me: me.id, role: me.role, instruction: roleInfo[me.role], alive: me.alive,
     acted: Object.hasOwn(room.actions, me.id),
@@ -83,7 +93,7 @@ function advance(room) {
 
 function start(room) {
   const count = room.players.length;
-  const roles = Array(Math.max(1, Math.floor(count / 4))).fill('Mafia');
+  const roles = Array(mafiaCount(room)).fill('Mafia');
   roles.push('Medic');
   while (roles.length < count) roles.push(undefined);
   const rng = new Uint32Array(1);
@@ -124,8 +134,12 @@ async function api(request, db) {
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (['create', 'join'].includes(action) && (!name || name.length > 24)) return json({ error: 'Enter a nickname of 1 to 24 characters.' }, 400);
   if (action === 'create') {
+    const selected = body.mafiaCount ?? null;
+    if (selected !== null && ![1, 2, 3].includes(selected)) {
+      return json({ error: 'Choose Auto, 1, 2, or 3 Mafia members.' }, 400);
+    }
     const me = player(name, avatar);
-    const room = { players: [me], host: me.id, phase: 'lobby', round: 0, ends: 0, actions: {}, log: [] };
+    const room = { players: [me], host: me.id, mafiaCount: selected, phase: 'lobby', round: 0, ends: 0, actions: {}, log: [] };
     for (let i = 0; i < 16; i++) {
       const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
       const created = await db.prepare('INSERT INTO rooms (code, expires, state) VALUES (?, ?, ?) ON CONFLICT(code) DO UPDATE SET expires = excluded.expires, state = excluded.state, version = rooms.version + 1 WHERE rooms.expires <= ?')
@@ -166,8 +180,12 @@ async function api(request, db) {
       changed = true;
     }
     if (action === 'start') {
-      if (room.host !== me.id || !['lobby', 'end'].includes(room.phase) || room.players.length < 4) {
-        return json({ error: 'The host can start with 4 to 16 players.' }, 409);
+      if (room.host !== me.id || !['lobby', 'end'].includes(room.phase)) {
+        return json({ error: 'Only the host can start a match from the lobby or results.' }, 409);
+      }
+      const required = minimumPlayers(room);
+      if (room.players.length < required) {
+        return json({ error: 'This Mafia setting needs at least ' + required + ' players.' }, 409);
       }
       start(room);
       changed = true;

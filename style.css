@@ -171,3 +171,5 @@ body.in-game .phase-strip{display:none}
 @keyframes embers-rise{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translate(-28px,-420px) scale(.35)}}
 @media(max-width:690px){.special-roles{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.result-copy{animation:none}#resultParticles{display:none}}
+#mafiaCount{appearance:none;display:block;width:100%;border:1px solid #775760;border-radius:10px;background:linear-gradient(45deg,transparent 50%,#dfad9d 50%) right 20px center/6px 6px no-repeat,linear-gradient(135deg,#dfad9d 50%,transparent 50%) right 14px center/6px 6px no-repeat,#140f12;color:inherit;min-height:48px;margin-top:7px;padding:10px 36px 10px 15px;font:inherit}
+#mafiaHelp{display:block;margin-top:5px;color:var(--muted);font-weight:400;font-size:.875rem}
