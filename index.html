@@ -34,7 +34,7 @@
     <div class="hero-copy">
       <p class="kicker">Live social deduction</p>
       <h1>After<br><em>Hours.</em></h1>
-      <p>Someone in your crew is a Spy. By morning, someone might be gone.</p>
+      <p>The Mafia is hiding among the crew. Find them before they take over.</p>
       <ul class="hero-facts" aria-label="Game details"><li>4&ndash;16 players</li><li>Play in your browser</li><li>No account needed</li></ul>
     </div>
   </header>
@@ -58,9 +58,9 @@
   </section>
 </div>
 <section class="phase-strip" aria-label="Round overview">
-  <div><span>01</span><p><strong>Night</strong>Spies pick. The Medic protects.</p></div>
+  <div><span>01</span><p><strong>Night</strong>The Mafia strikes. The Medic protects.</p></div>
   <div><span>02</span><p><strong>Discussion</strong>Talk through what happened.</p></div>
-  <div><span>03</span><p><strong>Vote</strong>Decide who goes.</p></div>
+  <div><span>03</span><p><strong>Voting</strong>Decide who goes.</p></div>
 </section><div id="game" hidden>
 <section class="panel room-bar"><div class="row spread"><div><span class="room-label">Room code</span><strong id="roomCode"></strong></div><div class="row"><button id="invite" class="secondary">Copy invite</button><button id="leave" class="secondary">Exit to lobby</button></div></div>
 </section>
@@ -69,6 +69,10 @@
     <canvas id="tableCanvas" class="table-canvas" aria-hidden="true"></canvas>
     <p id="tableStatus" class="table-status" role="status">Loading the 3D room...</p>
     <div class="table-overlay"><strong id="tablePhase">Lobby</strong><span>Your seat</span></div>
+    <div id="matchResult" class="match-result" hidden>
+      <div id="resultParticles" aria-hidden="true"></div>
+      <div class="result-copy" role="status"><p class="kicker">Match result</p><p id="resultTitle"></p><p id="resultText"></p></div>
+    </div>
   </div>
   <div class="table-tools">
     <p id="tableHelp">Drag to look around. With a keyboard, focus the view and use the arrow keys.</p>
@@ -77,7 +81,7 @@
 </section>
 <section class="panel">
 <div class="row spread"><h2 id="phase"></h2><strong id="timer"></strong></div>
-<p id="description"></p><div id="role" class="role-note" hidden><div id="roleArt" class="role-art" aria-hidden="true"></div><div><span class="kicker">Your secret role</span><h3 id="roleName"></h3><p id="roleInstruction"></p></div></div><p id="clue"></p>
+<p id="description"></p><div id="role" class="role-note" hidden><div id="roleArt" class="role-art" aria-hidden="true"></div><div><span class="kicker" id="roleCaption">Your secret role</span><h3 id="roleName"></h3><p id="roleInstruction"></p></div></div>
 <button id="start" hidden>Start game</button>
 <div id="choices" class="row"></div>
 </section>
@@ -99,19 +103,19 @@
 </div>
 <section id="rules" class="panel" aria-labelledby="rulesTitle">
   <div class="guide-heading"><h2 id="rulesTitle">How to play</h2><p>Play with 4 to 16 people. Share a room code, talk in room chat or a voice call, and keep your role secret.</p></div>
-  <h3>Meet the roles</h3>
-  <div class="role-grid">
-    <article class="guide-card"><div class="role-art spy" aria-hidden="true"></div><div class="guide-copy"><h4>Spy</h4><p>See who the other Spies are. At night, vote for a player outside your team to remove. During the day, blend in and vote with everyone else.</p></div></article>
-    <article class="guide-card"><div class="role-art medic" aria-hidden="true"></div><div class="guide-copy"><h4>Medic</h4><p>At night, pick one player to protect. You can pick yourself. If the Spies choose your protected player, everyone survives the night.</p></div></article>
-    <article class="guide-card"><div class="role-art crew" aria-hidden="true"></div><div class="guide-copy"><h4>Crew</h4><p>Wait for morning. Listen to what people say, work out who the Spies might be, and vote with the other players.</p></div></article>
+  <h3>The two special roles</h3>
+  <div class="role-grid special-roles">
+    <article class="guide-card"><div class="role-art mafia" aria-hidden="true"></div><div class="guide-copy"><h4>Mafia</h4><p>See who else is Mafia. At night, choose a player outside your team to eliminate. During discussion and voting, blend in with the crew.</p></div></article>
+    <article class="guide-card"><div class="role-art medic" aria-hidden="true"></div><div class="guide-copy"><h4>Medic</h4><p>At night, pick one player to protect. You can pick yourself. If the Mafia targets your protected player, everyone survives the night.</p></div></article>
+
   </div>
   <h3>What happens each round</h3>
   <ol class="round-guide">
-    <li><h4>Night <small>45 sec</small></h4><p>Spies and the Medic make private choices. The Spies target the player with the most Spy votes. If their votes tie or the target is protected, everyone survives.</p></li>
+    <li><h4>Night <small>45 sec</small></h4><p>The Mafia chooses who to eliminate, and the Medic chooses who to protect. The Mafia targets the player with the most Mafia votes. A tie or successful protection means everyone survives.</p></li>
     <li><h4>Discussion <small>75 sec</small></h4><p>See what happened overnight. Talk through your suspicions in room chat or a voice call. Eliminated players sit out the rest of the match.</p></li>
-    <li><h4>Vote <small>35 sec</small></h4><p>Everyone still in picks one other player. The player with the most votes is out and their role is revealed. If the vote ties, everyone stays.</p></li>
+    <li><h4>Voting <small>35 sec</small></h4><p>Everyone still in picks one other player. The player with the most votes is eliminated. Their special role is revealed if they had one. If the vote ties, everyone stays.</p></li>
   </ol>
-  <div class="win-guide"><p><strong>Crew wins</strong> when every Spy is out. The Medic is on the Crew team.</p><p><strong>Spies win</strong> when they equal or outnumber everyone else still in.</p></div>
+  <div class="win-guide"><p><strong>Crew and Medic win</strong> when every Mafia member is eliminated. Players with no special role are on the Crew team.</p><p><strong>Mafia wins</strong> when surviving Mafia members equal or outnumber everyone else still in.</p></div>
 </section>
 </main>
 <script>/* GAME_AUDIO */
@@ -179,6 +183,7 @@ function reset() {
   state = null;
   audio.update(null);
   tableView.reset();
+  renderResult(null);
   chatKey = '';
   el('chatLog').replaceChildren();
   el('chatInput').value = '';
@@ -194,28 +199,49 @@ function timer() {
   set('timer', state?.ends > 0 && state.phase !== 'end' ? Math.max(0, Math.ceil((state.ends - Date.now()) / 1000)) + 's' : '');
 }
 
+function renderResult(winner) {
+  const result = el('matchResult');
+  const team = winner === 'Mafia' ? 'mafia' : winner === 'Crew' ? 'crew' : '';
+  if ((result.dataset.winner || '') === team) return;
+  result.dataset.winner = team;
+  result.hidden = !team;
+  if (!team) return;
+  set('resultTitle', team === 'mafia' ? 'Mafia wins' : 'Crew and Medic win');
+  set('resultText', team === 'mafia' ? 'The Mafia controls the room.' : 'Every Mafia member was found.');
+  el('resultParticles').replaceChildren(...Array.from({ length: 28 }, (_, index) => {
+    const particle = document.createElement('i');
+    particle.style.setProperty('--x', (index * 37 % 100) + '%');
+    particle.style.setProperty('--delay', (index % 11 * .11) + 's');
+    particle.style.setProperty('--turn', (index * 29 % 180) + 'deg');
+    return particle;
+  }));
+}
+
 function render() {
-  const { phase, round, role, roleLabel, alive, acted, host, me, players, log, winner, clue, instruction } = state;
+  const { phase, round, role, alive, acted, host, me, players, log, winner, instruction } = state;
   el('entry').hidden = true;
   el('game').hidden = false;
   document.body.classList.add('in-game');
   set('roomCode', seat.code);
   tableView.update(state);
-  set('phase', { lobby: 'Waiting for players', night: 'Night ' + round, discussion: 'Day ' + round, vote: 'Cast your vote', end: winner + ' win' }[phase]);
-  const canPick = alive && (phase === 'vote' || phase === 'night' && role !== 'Crew');
+  renderResult(phase === 'end' ? winner : null);
+  set('phase', { lobby: 'Waiting for players', night: 'Night ' + round, discussion: 'Discussion ' + round, vote: 'Voting ' + round, end: winner === 'Mafia' ? 'Mafia wins' : 'Crew and Medic win' }[phase]);
+  const canPick = alive && (phase === 'vote' || phase === 'night' && (role === 'Mafia' || role === 'Medic'));
   const description = {
     lobby: players.length + ' players joined. Share the room code to invite more.',
-    night: canPick ? ({ Medic: 'Who do you want to protect?', Saboteur: 'Who do you want to remove?' }[role] || 'Choose a player to investigate.') : 'Wait for the night to end.',
+    night: canPick ? (role === 'Medic' ? 'Who do you want to protect?' : 'Who should the Mafia eliminate?') : 'Wait for the night to end.',
     discussion: 'Discuss what happened in room chat or your call. Voting opens when the timer ends.',
-    vote: 'Vote for someone to remove. A tie leaves everyone in.',
+    vote: 'Vote for someone to eliminate. A tie leaves everyone in.',
     end: 'The host can start a rematch with the same players.'
   };
   set('description', acted && canPick ? 'Choice locked in.' : description[phase]);
-  el('role').hidden = !role;
-  el('roleArt').className = 'role-art ' + ({ Saboteur: 'spy', Medic: 'medic', Crew: 'crew' }[role] || 'crew');
-  set('roleName', roleLabel || role || '');
-  set('roleInstruction', alive ? instruction || '' : 'You are out. You can still follow the match.');
-  set('clue', clue || '');
+  el('role').hidden = phase === 'lobby';
+  el('roleArt').className = 'role-art ' + ({ Mafia: 'mafia', Medic: 'medic' }[role] || 'crew');
+  set('roleCaption', role ? 'Your secret role' : 'Your team');
+  set('roleName', role || 'Crew');
+  set('roleInstruction', alive
+    ? instruction || 'You have no night action. Discuss what happened and vote to find the Mafia.'
+    : 'You are out. You can still follow the match.');
   renderChat(state);
   el('start').hidden = !(host && ['lobby', 'end'].includes(phase));
   el('start').disabled = players.length < 4;
@@ -224,7 +250,7 @@ function render() {
     const item = document.createElement('li');
     item.append(portraitNode(p.avatar), document.createTextNode(
       p.name + (p.id === me ? ' (you)' : '') + (p.alive ? '' : ' | Out') +
-      (p.role ? ' | ' + (p.roleLabel || p.role) : '')));
+      (p.role ? ' | ' + p.role : '')));
     return item;
   }));
   list('log', log);
@@ -234,7 +260,7 @@ function render() {
     focusKey = key;
     const candidates = canPick && !acted ? players.filter(p => p.alive &&
       (p.id !== me || phase === 'night' && role === 'Medic') &&
-      !(phase === 'night' && role === 'Saboteur' && p.role === 'Saboteur')) : [];
+      !(phase === 'night' && role === 'Mafia' && p.role === 'Mafia')) : [];
     el('choices').replaceChildren(...candidates.map(p => {
       const button = document.createElement('button'); button.className = 'secondary'; button.textContent = p.name + (p.id === me ? ' (you)' : '');
       button.onclick = () => send('pick', { target: p.id, phase, round });
@@ -369,18 +395,3 @@ setInterval(() => { if (seat) send('state'); }, 1800);
 setInterval(timer, 250);
 </script>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -9,6 +9,7 @@ const html = readFileSync('index.html', 'utf8').replace('/* APP_STYLE */', () =>
   .replace('/* TABLE_VIEW */', () => readFileSync('table-view.js', 'utf8'));
 const files = {
   '/hero.jpg': ['hero.jpg', 'image/jpeg'],
+  '/walnut.jpg': ['media/walnut.jpg', 'image/jpeg'],
   '/cigar-wrapper.png': ['media/cigar-wrapper.png', 'image/png'],
   '/roles.jpg': ['roles.jpg', 'image/jpeg'],
   '/avatars.jpg': ['media/avatars.jpg', 'image/jpeg'],
@@ -38,7 +39,7 @@ for (const [name, data] of Object.entries(audioAssets())) {
   writeFileSync('dist/client' + route, data);
   assets[route] = { type: 'audio/wav', data: data.toString('base64') };
 }
-const moduleRoute = '/table-scene.js';
+const moduleRoute = '/table-scene-v2.js';
 await build({
   entryPoints: ['table-scene.js'],
   outfile: 'dist/client' + moduleRoute,
@@ -55,9 +56,3 @@ assets[moduleRoute] = {
 
 const definitions = 'const html = ' + JSON.stringify(html) + ';\nconst assets = ' + JSON.stringify(assets) + ';\n';
 writeFileSync('dist/server/index.js', definitions + readFileSync('game.js', 'utf8'));
-
-
-
-
-
-

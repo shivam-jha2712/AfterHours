@@ -53,3 +53,10 @@ released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 The bundled MP3 is compressed and lowered in volume for gameplay. Phase cues
 are synthesized during the build.
 
+
+## Avatar face meshes
+
+The sixteen faces use the existing portrait atlas as their texture.
+`tools/bake-faces.py` regenerates the checked-in mesh data from that atlas
+using MediaPipe Face Landmarker. Only the baked geometry is bundled with
+the browser game. The landmark model runs offline during asset preparation.

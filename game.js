@@ -1,30 +1,33 @@
 const lifetime = 8 * 60 * 60 * 1000;
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-const roleLabel = role => role === 'Saboteur' ? 'Spy' : role;
 const roleInfo = {
-  Saboteur: 'Pick one player outside your team to remove tonight. If the Spies tie on a target, nobody is removed.',
-  Analyst: 'Investigate one player each night. Only you see the result.',
-  Medic: 'Protect one player from the Spies tonight. You can choose yourself.',
-  Crew: 'Wait during the night. Discuss what happened during the day and vote out the Spies.'
+  Mafia: 'At night, choose one player to eliminate. If the Mafia ties on a target, nobody is eliminated.',
+  Medic: 'At night, choose one player to protect from the Mafia. You can protect yourself.'
 };
 
+function normalizeOldMatch(room) {
+  for (const player of room.players) {
+    if (player.role === 'Saboteur') player.role = 'Mafia';
+    if (player.role === 'Crew' || player.role === 'Analyst') delete player.role;
+  }
+  if (room.winner === 'Spies') room.winner = 'Mafia';
+}
 function canChat(room, player) {
   return room.phase === 'lobby' || room.phase === 'end' ||
     (player.alive && ['discussion', 'vote'].includes(room.phase));
 }
 
 function snapshot(room, me) {
-  const canSeeRole = p => room.phase === 'end' || !p.alive || (me.role === 'Saboteur' && p.role === me.role);
+  const canSeeRole = p => room.phase === 'end' || !p.alive || (me.role === 'Mafia' && p.role === me.role);
   const { phase, round, ends, log, winner } = room;
   return {
     phase, round, ends, log, winner, host: room.host === me.id,
     chat: room.chat || [], canChat: canChat(room, me), avatar: me.avatar ?? 0,
-    me: me.id, role: me.role, roleLabel: roleLabel(me.role), instruction: roleInfo[me.role], alive: me.alive,
-    acted: Object.hasOwn(room.actions, me.id), clue: room.clues[me.id],
+    me: me.id, role: me.role, instruction: roleInfo[me.role], alive: me.alive,
+    acted: Object.hasOwn(room.actions, me.id),
     players: room.players.map(p => ({
       id: p.id, name: p.name, avatar: p.avatar ?? 0, alive: p.alive,
-      role: canSeeRole(p) ? p.role : undefined,
-      roleLabel: canSeeRole(p) ? roleLabel(p.role) : undefined
+      role: canSeeRole(p) ? p.role : undefined
     }))
   };
 }
@@ -45,16 +48,16 @@ function setPhase(room, phase, seconds) {
 
 function checkWin(room) {
   const living = room.players.filter(p => p.alive);
-  const sabotage = living.filter(p => p.role === 'Saboteur').length;
-  if (sabotage && sabotage < living.length - sabotage) return false;
-  room.winner = sabotage ? 'Spies' : 'Crew';
+  const mafia = living.filter(p => p.role === 'Mafia').length;
+  if (mafia && mafia < living.length - mafia) return false;
+  room.winner = mafia ? 'Mafia' : 'Crew';
   setPhase(room, 'end', 0);
   return true;
 }
 
 function eliminate(room, player) {
   player.alive = false;
-  return player.name + ' was removed. Role: ' + roleLabel(player.role) + '.';
+  return player.name + ' was eliminated' + (player.role ? ' (' + player.role + ')' : '') + '.';
 }
 
 function advance(room) {
@@ -62,14 +65,8 @@ function advance(room) {
   const actions = Object.entries(room.actions);
   const targets = role => actions.filter(([actor]) => find(actor).role === role).map(([, target]) => target);
   if (room.phase === 'night') {
-    const target = find(choose(targets('Saboteur')));
+    const target = find(choose(targets('Mafia')));
     const protectedIds = targets('Medic');
-    for (const [actor, id] of actions) {
-      if (find(actor).role === 'Analyst' && find(id)) {
-        const subject = find(id);
-        room.clues[actor] = 'Round ' + room.round + ': ' + subject.name + (subject.role === 'Saboteur' ? ' is a Spy.' : ' is on the crew.');
-      }
-    }
     room.log.unshift(target && !protectedIds.includes(target.id) ? eliminate(room, target) : 'Everyone survived the night.');
     if (!checkWin(room)) setPhase(room, 'discussion', 75);
   } else if (room.phase === 'discussion') {
@@ -86,9 +83,9 @@ function advance(room) {
 
 function start(room) {
   const count = room.players.length;
-  const roles = Array(Math.max(1, Math.floor(count / 4))).fill('Saboteur');
+  const roles = Array(Math.max(1, Math.floor(count / 4))).fill('Mafia');
   roles.push('Medic');
-  while (roles.length < count) roles.push('Crew');
+  while (roles.length < count) roles.push(undefined);
   const rng = new Uint32Array(1);
   for (let i = roles.length - 1; i > 0; i--) {
     const positions = i + 1;
@@ -103,7 +100,7 @@ function start(room) {
   room.players.forEach((p, i) => { p.role = roles[i]; p.alive = true; });
   room.round = 1;
   room.log = [];
-  room.clues = {};
+  delete room.clues;
   room.winner = null;
   setPhase(room, 'night', 45);
 }
@@ -128,7 +125,7 @@ async function api(request, db) {
   if (['create', 'join'].includes(action) && (!name || name.length > 24)) return json({ error: 'Enter a nickname of 1 to 24 characters.' }, 400);
   if (action === 'create') {
     const me = player(name, avatar);
-    const room = { players: [me], host: me.id, phase: 'lobby', round: 0, ends: 0, actions: {}, clues: {}, log: [] };
+    const room = { players: [me], host: me.id, phase: 'lobby', round: 0, ends: 0, actions: {}, log: [] };
     for (let i = 0; i < 16; i++) {
       const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
       const created = await db.prepare('INSERT INTO rooms (code, expires, state) VALUES (?, ?, ?) ON CONFLICT(code) DO UPDATE SET expires = excluded.expires, state = excluded.state, version = rooms.version + 1 WHERE rooms.expires <= ?')
@@ -142,6 +139,7 @@ async function api(request, db) {
     const row = await db.prepare('SELECT version, state FROM rooms WHERE code = ? AND expires > ?').bind(code, Date.now()).first();
     if (!row) return json({ error: 'Room expired or code was incorrect.' }, 404);
     const room = JSON.parse(row.state);
+    normalizeOldMatch(room);
     let me = room.players.find(p => p.token === token);
     let changed = false;
     if (action === 'join' && !me) {
@@ -177,8 +175,7 @@ async function api(request, db) {
     if (action === 'pick' && phase === room.phase && round === room.round && me.alive) {
       const other = room.players.find(p => p.id === target && p.alive);
       const allowed = other && (room.phase === 'vote' ? other.id !== me.id :
-        room.phase === 'night' && (me.role === 'Medic' || (me.role === 'Analyst' && other.id !== me.id) ||
-          (me.role === 'Saboteur' && other.role !== 'Saboteur')));
+        room.phase === 'night' && (me.role === 'Medic' || (me.role === 'Mafia' && other.role !== 'Mafia')));
       if (!allowed || Object.hasOwn(room.actions, me.id)) return json({ error: 'That choice is unavailable.' }, 409);
       room.actions[me.id] = target;
       changed = true;
@@ -196,7 +193,7 @@ async function api(request, db) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path === '/') return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    if (path === '/') return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
     if (Object.hasOwn(assets, path)) {
       const { type, data } = assets[path];
       const bytes = Uint8Array.from(atob(data), character => character.charCodeAt(0));
@@ -228,11 +225,3 @@ export default {
     }
   }
 };
-
-
-
-
-
-
-
-

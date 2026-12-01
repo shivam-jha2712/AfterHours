@@ -45,7 +45,7 @@ body.in-game .shell,[hidden]{display:none!important}
 .guide-copy,.round-guide li,.win-guide p{padding:16px}
 .guide-copy h4,.round-guide h4{margin:0 0 7px;font-size:1.1rem}
 .role-art{aspect-ratio:1.62;background-color:#21151b;background-repeat:no-repeat;background-size:300% auto}
-.role-art.spy{background-image:url('/roles.jpg');background-position:left center}
+.role-art.mafia{background-image:url('/roles.jpg');background-position:left center}
 .role-art.medic{background-image:url('/roles.jpg');background-position:center}
 .role-art.crew{background-image:url('/roles.jpg');background-position:right center}
 .role-note{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center;gap:13px;padding:12px;background:#160f14;border:1px solid var(--line);border-radius:12px;margin:16px 0}
@@ -149,3 +149,25 @@ body.in-game .phase-strip{display:none}
 .table-tools button{flex:none;min-height:40px;font-size:.875rem;padding:6px 11px}
 @media(max-width:480px){.table-tools{padding:8px 11px}.table-overlay{inset:11px 11px auto}}
 
+
+.special-roles{grid-template-columns:repeat(2,minmax(0,1fr))}
+.match-result{
+  position:absolute;inset:0;z-index:2;display:grid;place-items:center;padding:30px;text-align:center;
+  pointer-events:none;overflow:hidden;background:radial-gradient(ellipse at center,#27121bea,#190c1459 75%)
+}
+.match-result[data-winner=crew]{background:radial-gradient(ellipse at center,#48251cea,#1d100f48 76%)}
+.match-result[data-winner=mafia]{background:radial-gradient(ellipse at center,#360c18f2,#10070994 78%)}
+.result-copy{position:relative;padding:20px 25px;border-top:1px solid #f5a86c;border-bottom:1px solid #f5a86c;animation:result-enter .5s ease-out both}
+[data-winner=mafia] .result-copy{border-color:#b35466}
+#resultTitle{font:600 clamp(2.45rem,6vw,5.2rem)/1 Georgia,serif;margin-bottom:12px;color:#fff0d5}
+[data-winner=mafia] #resultTitle{color:#ffc1bb;text-shadow:0 0 35px #e4345977}
+#resultText{margin:0;color:#f8dfd3}
+#resultParticles{position:absolute;inset:0;overflow:hidden}
+#resultParticles i{position:absolute;top:-28px;left:var(--x);width:9px;height:17px;background:#eaba80;animation:confetti-fall 3.2s var(--delay) ease-in both}
+#resultParticles i:nth-child(3n){background:#fff0d5}#resultParticles i:nth-child(3n+1){background:#e47d62}
+[data-winner=mafia] #resultParticles i{top:100%;width:4px;height:4px;border-radius:50%;background:#e45665;box-shadow:0 0 14px #ff455c;animation:embers-rise 4s var(--delay) ease-out both}
+@keyframes result-enter{from{opacity:0;transform:translateY(9px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes confetti-fall{0%{opacity:0;transform:translateY(0) rotate(var(--turn))}12%{opacity:1}100%{opacity:0;transform:translate(30px,500px) rotate(calc(var(--turn) + 480deg))}}
+@keyframes embers-rise{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translate(-28px,-420px) scale(.35)}}
+@media(max-width:690px){.special-roles{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.result-copy{animation:none}#resultParticles{display:none}}

@@ -8,6 +8,7 @@ function createGameAudio(button, status, slider, level) {
   effects.preload = 'none';
   let previous;
   let pending = false;
+  let fanfare = false;
   let musicContext, gain;
   const volumeKey = 'after-hours-music-volume';
 
@@ -21,7 +22,7 @@ function createGameAudio(button, status, slider, level) {
 
   function applyVolume() {
     const value = Number(slider.value);
-    const volume = value / 100;
+    const volume = value / 100 * (fanfare ? .28 : 1);
     if (hasNativeVolume) music.volume = volume;
     if (gain) gain.gain.setTargetAtTime(volume, musicContext.currentTime, .02);
     music.muted = value === 0;
@@ -83,27 +84,37 @@ function createGameAudio(button, status, slider, level) {
   music.addEventListener('playing', reflect);
   music.addEventListener('error', reflect);
 
+  function finishFanfare() {
+    if (!fanfare) return;
+    fanfare = false;
+    applyVolume();
+  }
+
+  effects.addEventListener('ended', finishFanfare);
+  effects.addEventListener('error', finishFanfare);
+  effects.addEventListener('pause', finishFanfare);
+
   function cue(name) {
     if (music.paused || music.error) return;
     effects.src = '/audio/' + name + '.wav';
-    effects.play().catch(() => {});
+    fanfare = name.endsWith('-win');
+    applyVolume();
+    effects.play().catch(finishFanfare);
   }
 
   return {
     update(room, code) {
       const next = room && { code, phase: room.phase, round: room.round, logLength: room.log.length };
+      if ((!next || (previous?.phase === 'end' && next.phase !== 'end')) && fanfare) effects.pause();
       if (next && previous?.code === code &&
           (previous.phase !== next.phase || previous.round !== next.round)) {
         const entry = room.log[0] || '';
-        const eliminated = next.logLength > previous.logLength && entry.includes(' was removed. Role: ');
-        if (eliminated) cue('elimination');
-        else if (['night', 'discussion', 'vote', 'end'].includes(next.phase)) cue(next.phase);
+        const eliminated = next.logLength > previous.logLength && entry.includes(' was eliminated');
+        if (next.phase === 'end' && room.winner) cue(room.winner === 'Mafia' ? 'mafia-win' : 'crew-win');
+        else if (eliminated) cue('elimination');
+        else if (['night', 'discussion', 'vote'].includes(next.phase)) cue(next.phase);
       }
       previous = next;
     }
   };
 }
-
-
-
-
