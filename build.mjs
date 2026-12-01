@@ -4,9 +4,11 @@ import { audioAssets } from './sound-assets.mjs';
 
 const style = readFileSync('style.css', 'utf8').trim();
 const html = readFileSync('index.html', 'utf8').replace('/* APP_STYLE */', () => style)
-  .replace('/* GAME_AUDIO */', () => readFileSync('sound.js', 'utf8'));
+  .replace('/* GAME_AUDIO */', () => readFileSync('sound.js', 'utf8'))
+  .replace('/* TABLE_VIEW */', () => readFileSync('table-view.js', 'utf8'));
 const files = {
   '/hero.jpg': ['hero.jpg', 'image/jpeg'],
+  '/table-room.jpg': ['media/table-room.jpg', 'image/jpeg'],
   '/roles.jpg': ['roles.jpg', 'image/jpeg'],
   '/avatars.jpg': ['media/avatars.jpg', 'image/jpeg'],
   '/favicon.ico': ['icons/favicon.ico', 'image/vnd.microsoft.icon'],
@@ -37,6 +39,7 @@ for (const [name, data] of Object.entries(audioAssets())) {
 }
 const definitions = 'const html = ' + JSON.stringify(html) + ';\nconst assets = ' + JSON.stringify(assets) + ';\n';
 writeFileSync('dist/server/index.js', definitions + readFileSync('game.js', 'utf8'));
+
 
 
 

@@ -61,6 +61,24 @@
 </section><div id="game" hidden>
 <section class="panel room-bar"><div class="row spread"><div><span class="room-label">Room code</span><strong id="roomCode"></strong></div><div class="row"><button id="invite" class="secondary">Copy invite</button><button id="leave" class="secondary">Exit to lobby</button></div></div>
 </section>
+<section class="table-view" aria-label="First-person table">
+  <div id="tableViewport" class="table-viewport" tabindex="0" aria-label="Look around the table" aria-describedby="tableHelp">
+    <div class="table-backdrop"></div>
+    <div class="table-scene" aria-hidden="true">
+      <div class="table-world">
+        <div class="table-pedestal"></div>
+        <div class="table-rim"></div>
+        <div class="table-top"><div class="table-inlay"></div><div class="table-mark"></div></div>
+        <div id="tableSeats"></div>
+      </div>
+    </div>
+    <div class="table-overlay"><strong id="tablePhase">Lobby</strong><span>Your seat</span></div>
+  </div>
+  <div class="table-tools">
+    <p id="tableHelp">Drag to look around. With a keyboard, focus the view and use the arrow keys.</p>
+    <button id="centerLook" type="button" class="secondary">Center view</button>
+  </div>
+</section>
 <section class="panel">
 <div class="row spread"><h2 id="phase"></h2><strong id="timer"></strong></div>
 <p id="description"></p><div id="role" class="role-note" hidden><div id="roleArt" class="role-art" aria-hidden="true"></div><div><span class="kicker">Your secret role</span><h3 id="roleName"></h3><p id="roleInstruction"></p></div></div><p id="clue"></p>
@@ -101,8 +119,10 @@
 </section>
 </main>
 <script>/* GAME_AUDIO */
+/* TABLE_VIEW */
 
 const el = id => document.getElementById(id);
+const tableView = createTableView(el('tableViewport'), el('tableSeats'), el('tablePhase'), el('centerLook'));
 const audio = createGameAudio(el('sound'), el('soundStatus'), el('musicVolume'), el('musicLevel'));
 const set = (id, value) => { el(id).textContent = value; };
 const list = (id, items) => el(id).replaceChildren(...items.map(text => {
@@ -162,6 +182,7 @@ function reset() {
   seat = null;
   state = null;
   audio.update(null);
+  tableView.reset();
   chatKey = '';
   el('chatLog').replaceChildren();
   el('chatInput').value = '';
@@ -183,6 +204,7 @@ function render() {
   el('game').hidden = false;
   document.body.classList.add('in-game');
   set('roomCode', seat.code);
+  tableView.update(state, portraitNode);
   set('phase', { lobby: 'Waiting for players', night: 'Night ' + round, discussion: 'Day ' + round, vote: 'Cast your vote', end: winner + ' win' }[phase]);
   const canPick = alive && (phase === 'vote' || phase === 'night' && role !== 'Crew');
   const description = {
@@ -351,6 +373,7 @@ setInterval(() => { if (seat) send('state'); }, 1800);
 setInterval(timer, 250);
 </script>
 </html>
+
 
 
 
