@@ -37,7 +37,7 @@
 
   function openScene() {
     if (loading) return;
-    loading = import('/table-scene-v2.js').then(({ createScene }) => {
+    loading = import('/table-scene-v3.js').then(({ createScene }) => {
       scene = createScene(canvas);
       resize();
       look(yaw, pitch);

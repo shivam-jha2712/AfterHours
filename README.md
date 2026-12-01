@@ -1,4 +1,4 @@
-# After Hours
+﻿# After Hours
 
 A browser-based social deduction game for 4 to 16 players. Guests join with a four-digit room code.
 
@@ -54,9 +54,11 @@ The bundled MP3 is compressed and lowered in volume for gameplay. Phase cues
 are synthesized during the build.
 
 
-## Avatar face meshes
+## Seated avatars
 
-The sixteen faces use the existing portrait atlas as their texture.
-`tools/bake-faces.py` regenerates the checked-in mesh data from that atlas
-using MediaPipe Face Landmarker. Only the baked geometry is bundled with
-the browser game. The landmark model runs offline during asset preparation.
+The table uses a WebP atlas of seated characters based on the sixteen noir
+portraits. Each character is drawn on a contoured, depth-mapped mesh.
+`tools/bake-seated-avatars.py` regenerates the atlas and depth fields from a
+transparent 4x4 sprite sheet and the [Depth Anything V2 Small ONNX model](https://huggingface.co/onnx-community/depth-anything-v2-small).
+The bake uses Pillow, NumPy, and ONNX Runtime. Only the atlas and baked
+depth fields ship to the browser.

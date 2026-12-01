@@ -1,8 +1,6 @@
 ﻿import * as T from 'three';
-import faceMeshes from './media/face-meshes.json';
+import seated from './media/seated-depth.json';
 
-const colors = [0x26252d, 0x512631, 0x343944, 0x392832, 0x4a2e36, 0x2e353d, 0x35212e, 0x42403a, 0x342d2b, 0x4a3136, 0x33404a, 0x44242e, 0x594238, 0x242431, 0x443632, 0x37303a];
-const skins = [0xbc947e, 0xc08e73, 0x795341, 0xc28e78, 0xd7a991, 0xab7e62, 0x946548, 0xbe927c, 0xc49a86, 0xc18d70, 0xc08d69, 0xb78b77, 0x825743, 0xb99580, 0xc4917c, 0xa78064];
 const cube = new T.BoxGeometry(1, 1, 1);
 const sphere = new T.SphereGeometry(1, 24, 16);
 const cylinder = new T.CylinderGeometry(1, 1, 1, 40);
@@ -11,25 +9,19 @@ const tableEdge = new T.LatheGeometry([
   [0, .762], [.968, .762], [.989, .773], [.998, .797], [1, .839],
   [.996, .856], [.987, .875], [.974, .886], [0, .886]
 ].map(([x, y]) => new T.Vector2(x, y)), 100);
-const faceGeometries = faceMeshes.map(([packed, indices]) => {
-  const positions = [], uv = [], color = [];
-  for (let i = 0; i < packed.length; i += 6) {
-    positions.push(packed[i] / 10000, packed[i + 1] / 10000, packed[i + 2] / 10000);
-    uv.push(packed[i + 3] / 10000, packed[i + 4] / 10000);
-    color.push(1, 1, 1, packed[i + 5]);
+const reliefs = seated.depth.map((depth, avatar) => {
+  const mesh = new T.PlaneGeometry(.63, .88, seated.size - 1, seated.size - 1);
+  mesh.translate(0, .44, 0);
+  const points = mesh.getAttribute('position');
+  const uv = mesh.getAttribute('uv');
+  const col = avatar % 4, row = Math.floor(avatar / 4);
+  for (let i = 0; i < points.count; i++) {
+    points.setZ(i, depth[i] / 255 * .145);
+    uv.setXY(i, (col + uv.getX(i)) / 4, (3 - row + uv.getY(i)) / 4);
   }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  geometry.setAttribute('color', new T.Float32BufferAttribute(color, 4));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
+  mesh.computeVertexNormals();
+  return mesh;
 });
-const coatShape = new T.LatheGeometry([
-  [0, .57], [.19, .58], [.22, .67], [.22, .79],
-  [.23, .93], [.249, 1.01], [.23, 1.07], [.155, 1.14], [0, 1.16]
-].map(([x, y]) => new T.Vector2(x, y)), 24);
 const mat = (color, roughness = .78, extra = {}) => new T.MeshStandardMaterial({ color, roughness, ...extra });
 
 function object(parent, geometry, material, position, size) {
@@ -181,9 +173,10 @@ function makeRoom(scene, materials) {
     rim.position.y=.127;
     tumbler.add(rim);
   }
+  return table;
 }
 
-function plate(name, alive) {
+function plate(name, alive, crowded) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 64;
@@ -200,130 +193,39 @@ function plate(name, alive) {
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
   const sprite = new T.Sprite(new T.SpriteMaterial({ map: texture, depthTest: false }));
-  sprite.position.set(0, 1.88, 0);
-  sprite.scale.set(.64,.16,1);
+  sprite.position.set(0, 1.78, 0);
+  sprite.scale.set(crowded ? .35 : .48, crowded ? .088 : .12, 1);
   sprite.renderOrder = 2;
   return sprite;
 }
 
-function makeHair(avatar, long) {
-  const positions = [], colors = [], indices = [];
-  const rows = 16, columns = 40;
-  const part = avatar % 2 ? .16 : -.11;
-  const hat = [0,2,4,6,7,10,11,13,15].includes(avatar);
-  for (let row = 0; row <= rows; row++) for (let col = 0; col <= columns; col++) {
-    const azimuth = col / columns * Math.PI * 2;
-    const front = (1 + Math.cos(azimuth)) / 2;
-    const backLength = long ? 2.83 : hat ? 2.19 : 2.34;
-    const edge = backLength - (backLength - .91) * front ** 2.2
-      + Math.sin(azimuth * 3 + part) * .10 * front;
-    const theta = Math.max(.013, row / rows * edge);
-    const ripple = Math.sin(azimuth * 12 - theta * 4 + avatar) * .004
-      + Math.sin(azimuth * 5 + theta * 7) * .005;
-    const radius = Math.sin(theta);
-    const x = Math.sin(azimuth) * radius * (.119 + ripple + (long ? .012 : 0));
-    const y = Math.cos(theta) * (.139 + ripple);
-    const z = Math.cos(azimuth) * radius * (.119 + ripple);
-    positions.push(x, y, z);
-    const shade = .77 + .16 * Math.sin(azimuth * 9 - theta * 4 + avatar) + .07 * Math.sin(theta * 10);
-    colors.push(shade, shade, shade);
-    if (row > 0 && col > 0) {
-      const i = row * (columns + 1) + col;
-      indices.push(i, i - 1, i - columns - 1, i - 1, i - columns - 2, i - columns - 1);
-    }
+function makeSeat(group, player, materials, angle, crowded) {
+  const { oak, trim, upholstery, cloth } = materials;
+  const chair = new T.Group();
+  chair.rotation.y = angle;
+  chair.scale.x = crowded ? .82 : 1;
+  group.add(chair);
+  box(chair, oak, [0,.49,-.08],[.56,.075,.53]);
+  box(chair, upholstery, [0,.534,-.07],[.52,.065,.49]);
+  const back = box(chair, oak, [0,.947,-.35],[.57,.80,.085]);
+  back.rotation.x = -.12;
+  const leather = box(chair, upholstery, [0,.957,-.302],[.47,.68,.08]);
+  leather.rotation.x = -.12;
+  for (const x of [-.23,.23]) {
+    for (const z of [-.30,.16]) between(chair,oak,[x,.48,z],[x*1.09,.027,z-.026],.029);
+    between(chair,cloth,[x*.53,.56,.02],[x*.58,.48,.31],.09,.09);
+    between(chair,cloth,[x*.58,.48,.31],[x*.58,.12,.43],.077,.073);
+    oval(chair,trim,[x*.58,.065,.44],[.082,.048,.13]);
   }
-  const hair = new T.BufferGeometry();
-  hair.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  hair.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  hair.setIndex(indices);
-  hair.computeVertexNormals();
-  return hair;
+
+  const character = new T.Mesh(reliefs[player.avatar] || reliefs[0], player.alive ? materials.character : materials.characterOut);
+  character.position.set(0,.76,.04);
+  character.rotation.y = angle * .24;
+  character.scale.x = crowded ? .83 : 1;
+  character.castShadow = true;
+  character.receiveShadow = true;
+  group.add(character, plate(player.name, player.alive, crowded));
 }
-
-const longHair = new Set([1,3,6,9,12,14]);
-const hairstyles = skins.map((_, index) => makeHair(index, longHair.has(index)));
-
-function person(group, player, materials, headAngle) {
-  const id = player.avatar ?? 0;
-  const muted = !player.alive;
-  const jacket = mat(muted ? 0x414044 : colors[id] ?? colors[0], .93);
-  const skin = mat(muted ? 0x93847c : skins[id] ?? skins[0], .87);
-  skin.color.multiplyScalar(.73);
-  const dark = materials.cloth;
-  const hair = mat(id === 4 ? 0x705240 : id % 3 === 0 ? 0x43342f : 0x241a19, .79, { vertexColors: true, side: T.DoubleSide });
-  const shirt = mat(id % 3 === 1 ? 0x9c6c6d : 0xb8a99a, .9);
-  const shoes = materials.trim;
-
-  const feminine = [1,3,4,6,9,11,12,14].includes(id);
-  const fur = materials.fur;
-  const { oak, upholstery, brass } = materials;
-  group.userData.personalMaterials = [jacket, skin, hair, shirt];
-  box(group, oak, [0,.48,-.09],[.57,.09,.56]);
-  box(group, upholstery, [0,.532,-.07],[.51,.075,.49]);
-  box(group, oak, [0,.93,-.36],[.57,.83,.09]);
-  box(group, upholstery, [0,.96,-.306],[.45,.65,.074]);
-  for(const x of [-.23,.23]) for(const z of [-.30,.15]) {
-    between(group,oak,[x,.47,z],[x*1.13,.035,z-.028],.038);
-  }
-  object(group,coatShape,jacket,[0,0,-.035],[feminine ? .92 : 1,1,.64]);
-  const shirtFront = object(group, taper, shirt, [0,1.012,.093], [.088,.24,.047]);
-  shirtFront.rotation.z = Math.PI;
-  for (const y of [.77, .83, .89]) oval(group, brass, [0,y,.121], [.014,.014,.008]);
-  between(group,skin,[0,1.13,-.018],[0,1.29,-.018],.059);
-  for(const side of [-1,1]) {
-    const x=.156*side;
-    between(group,dark,[x,.565,.02],[x,.53,.37],.103,.108);
-    between(group,dark,[x,.52,.36],[x,.12,.43],.084,.082);
-    oval(group,shoes,[x,.07,.49],[.091,.055,.155]);
-    oval(group,jacket,[side*.207,.996,-.005],[.085,.097,.086]);
-    between(group,jacket,[side*.219,.99,.02],[side*.275,.73,.15],.073,.074);
-    between(group,jacket,[side*.275,.73,.15],[side*.18,.84,.34],.059,.057);
-    between(group,shirt,[side*.19,.826,.31],[side*.177,.839,.349],.047,.042);
-    oval(group,skin,[side*.175,.845,.376],[.058,.035,.069]);
-    const lapel = oval(group,feminine?fur:jacket,[side*.105,1.069,.066],[.059,.13,.052]);
-    lapel.rotation.z=side*.40;
-  }
-  const head = new T.Group();
-  head.position.set(0,1.37,-.04);
-  head.rotation.y = headAngle;
-  const headParts = new T.Group();
-  headParts.position.set(0,-1.37,.04);
-  head.add(headParts);
-  group.add(head);
-  oval(headParts,skin,[0,1.372,-.041],[.114,.145,.111]);
-  const face = new T.Mesh(faceGeometries[id] || faceGeometries[0], muted ? materials.faceOut : materials.face);
-  face.position.set(0,1.367,0);
-  face.renderOrder = 1;
-  headParts.add(face);
-  oval(headParts,skin,[0,1.31,-.035],[.09,.078,.077]);
-  object(headParts, hairstyles[id] || hairstyles[0], hair, [0,1.389,-.044], [1,1,1]);
-  for(const side of [-1,1]) oval(headParts,skin,[side*.108,1.359,-.032],[.024,.033,.026]);
-  if([0,2,4,6,7,10,11,13,15].includes(id)){
-    const hat = id === 10 ? materials.panama : jacket;
-    const broad = [6,10,11].includes(id);
-    const brim = round(headParts,hat,[0,1.478,-.018],[broad ? .183 : .145,.018,.157]);
-    brim.rotation.z = id === 7 ? -.10 : .06;
-    const crown = id === 2 || id === 4
-      ? oval(headParts,hat,[0,1.49,-.025],[.105,.091,.097])
-      : object(headParts,taper,hat,[0,1.528,-.022],[.104,.086,.094]);
-    crown.rotation.z = brim.rotation.z;
-    round(headParts,dark,[0,1.499,-.024],[.106,.016,.094]);
-  }
-  if(id===0||id===8){
-    between(headParts,oak,[.044,1.320,.102],[.099,1.300,.206],.008);
-    oval(headParts,materials.ember,[.101,1.299,.208],[.009,.008,.009]);
-  }
-  if([3,5,10,11].includes(id)){
-    between(group,dark,[.36,.067,-.16],[.31,.82,-.35],.025);
-    between(group,brass,[.31,.81,-.35],[.303,.93,-.37],.009);
-    const handle=new T.Mesh(new T.TorusGeometry(.044,.008,8,18,Math.PI*1.42),oak);
-    handle.position.set(.334,.93,-.37);
-    handle.rotation.y=.8;
-    group.add(handle);
-  }
-  group.add(plate(player.name,player.alive));
-}
-
 export function createScene(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -345,26 +247,30 @@ export function createScene(canvas) {
   });
   walnut.colorSpace = T.SRGBColorSpace;
   walnut.anisotropy = Math.min(8,renderer.capabilities.getMaxAnisotropy());
-  const photos = imageLoader.load('/avatars.jpg', render);
-  photos.colorSpace = T.SRGBColorSpace;
-  function faceMaterial(out) {
-    return mat(out ? 0x86736f : 0xffdfcd, .88, {
-      map: photos, emissiveMap: photos, emissive: out ? 0x271a18 : 0x5e4440, emissiveIntensity: .52,
-      vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide
+  const portraitAtlas = imageLoader.load('/seated-avatars.webp', () => {
+    renderer.shadowMap.needsUpdate = true;
+    render();
+  });
+  portraitAtlas.colorSpace = T.SRGBColorSpace;
+  portraitAtlas.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  function characterMaterial(out) {
+    return mat(out ? 0x756166 : 0xffe7d7, .94, {
+      map: portraitAtlas, alphaTest: .24, side: T.DoubleSide,
+      emissiveMap: portraitAtlas, emissive: out ? 0x352b2e : 0x746358, emissiveIntensity: .58
     });
   }
   const wood = (c, r=.65)=>mat(c,r,{map:tex});
   const materials = {
-    oak:wood(0x79513e),trim:wood(0x432c29),face:faceMaterial(false),faceOut:faceMaterial(true),
+    oak:wood(0x79513e),trim:wood(0x432c29),character:characterMaterial(false),characterOut:characterMaterial(true),
     satinWalnut:new T.MeshPhysicalMaterial({color:0xf8dfca,map:walnut,roughness:.43,clearcoat:.41,clearcoatRoughness:.40}),
     floor:[wood(0x6b5244),wood(0x765640),wood(0x5d4439),wood(0x674b3e),wood(0x704c37)],
     wall:mat(0x57333d,.97),brass:mat(0x97654a,.45,{metalness:.35}),
     upholstery:mat(0x4f2635,.92),shade:mat(0xb07c4f,.53,{emissive:0xfb923e,emissiveIntensity:1.25}),
     paper:mat(0xb9a38c,.94),glass:mat(0xe4cbbe,.24,{transparent:true,opacity:.27,depthWrite:false,side:T.DoubleSide}),glassBase:mat(0xbda091,.29,{metalness:.20}),dram:mat(0x662d11,.30,{transparent:true,opacity:.85}),
-    cloth:mat(0x292934,.94),panama:mat(0xd1bbaa,.94),fur:mat(0x725448,1),
-    ember:mat(0xe98753,.55,{emissive:0xfd5224,emissiveIntensity:.9})
+    cloth:mat(0x28242b,.94),
+
   };
-  makeRoom(scene,materials);
+  const table = makeRoom(scene,materials);
   const ambient = new T.HemisphereLight(0xf4cec1,0x473746,1.24);
   scene.add(ambient);
   const key = new T.SpotLight(0xffdec1,57,15,.84,.54,1.9);
@@ -383,7 +289,7 @@ export function createScene(canvas) {
   scene.add(bounce);
 
   const camera = new T.PerspectiveCamera(58,1,.045,33);
-  camera.position.set(0,1.66,3.16);
+  camera.position.set(0,1.59,3.17);
   camera.rotation.order='YXZ';
 
   const players = new T.Group();
@@ -400,7 +306,7 @@ export function createScene(canvas) {
     if(!width||!height)return;
     renderer.setSize(width,height,false);
     camera.aspect=width/height;
-    camera.fov=camera.aspect<1.2?69:54;
+    camera.fov=camera.aspect<1.2?70:50;
     camera.updateProjectionMatrix();
     render();
   }
@@ -409,19 +315,20 @@ export function createScene(canvas) {
       seat.traverse(node=>{
         if(node.isSprite){node.material.map.dispose();node.material.dispose();}
       });
-      seat.userData.personalMaterials.forEach(material=>material.dispose());
+
       players.remove(seat);
     }
-    others.forEach((player, index)=>{
-      const theta=(index+1)*Math.PI*2/(others.length+1);
-      const group=new T.Group();
-      const x=Math.sin(theta)*2.15;
-      const z=Math.cos(theta)*1.50;
-      group.position.set(x,0,z);
-      group.rotation.y=Math.atan2(-x,-z);
-      const toViewer = Math.atan2(-x,camera.position.z-z);
-      const turn = Math.atan2(Math.sin(toViewer-group.rotation.y),Math.cos(toViewer-group.rotation.y));
-      person(group,player,materials,T.MathUtils.clamp(turn*.43,-.57,.57));
+    // The viewer owns the near seat. Everyone else wraps around the far and side edges.
+    const crowded = others.length > 9;
+    const halfWidth = crowded ? 2.68 : Math.min(2.26, 1.52 + others.length * .11);
+    table.scale.x = crowded ? 1.36 : 1;
+    others.forEach((player, index) => {
+      const pan = others.length === 1 ? 0 : 2 * index / (others.length - 1) - 1;
+      const x = pan * halfWidth;
+      const z = -.37 - 1.36 * Math.sqrt(1 - .96 * pan * pan);
+      const group = new T.Group();
+      group.position.set(x, 0, z);
+      makeSeat(group, player, materials, Math.atan2(-x, -z), crowded);
       players.add(group);
     });
     renderer.shadowMap.needsUpdate=true;

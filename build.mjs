@@ -13,6 +13,7 @@ const files = {
   '/cigar-wrapper.png': ['media/cigar-wrapper.png', 'image/png'],
   '/roles.jpg': ['roles.jpg', 'image/jpeg'],
   '/avatars.jpg': ['media/avatars.jpg', 'image/jpeg'],
+  '/seated-avatars.webp': ['media/seated-avatars.webp', 'image/webp'],
   '/favicon.ico': ['icons/favicon.ico', 'image/vnd.microsoft.icon'],
   '/icons/tab-icon-v2-32.png': ['icons/tab-icon-v2-32.png', 'image/png'],
   '/icons/tab-icon-v2-48.png': ['icons/tab-icon-v2-48.png', 'image/png'],
@@ -39,7 +40,7 @@ for (const [name, data] of Object.entries(audioAssets())) {
   writeFileSync('dist/client' + route, data);
   assets[route] = { type: 'audio/wav', data: data.toString('base64') };
 }
-const moduleRoute = '/table-scene-v2.js';
+const moduleRoute = '/table-scene-v3.js';
 await build({
   entryPoints: ['table-scene.js'],
   outfile: 'dist/client' + moduleRoute,
