@@ -86,3 +86,27 @@ body.in-game .shell,[hidden]{display:none!important}
 body.in-game .phase-strip{display:none}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:690px){.hero{min-height:395px}.nav-actions{gap:8px}.phase-strip{grid-template-columns:1fr}.phase-strip strong{display:inline;margin-right:8px}}
+.avatar{display:inline-block;width:38px;aspect-ratio:1;flex:none;border-radius:9px;background:#3e2830 url('/avatars.jpg') no-repeat;background-size:400% 400%;border:1px solid #815c65}
+.avatar-picker{margin:15px 0;border:1px solid var(--line);background:#160f14;border-radius:12px}
+.avatar-picker summary{cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 10px;font-weight:700;list-style:none}
+.avatar-picker summary::-webkit-details-marker{display:none}
+.avatar-picker summary::after{content:'+';margin-left:auto;color:var(--accent);font-size:1.25rem}
+.avatar-picker[open] summary::after{content:'−'}
+.avatar-picker small{display:block;color:var(--muted);font-size:.875rem;font-weight:400}
+.avatar-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:0 9px 9px}
+.avatar-grid button{padding:2px;min-width:0;min-height:0;border:1px solid transparent;background:transparent;border-radius:8px}
+.avatar-grid button[aria-pressed=true],.avatar-grid button:hover{border-color:var(--accent)}
+.avatar-grid .avatar{width:100%;display:block;border-radius:5px}
+.game-sidebar{display:grid;gap:16px;align-content:start;min-width:0}
+#players li,.chat-log li{display:flex;align-items:center;gap:10px}
+.chat-log{list-style:none;padding:0;margin:0;max-height:250px;overflow-y:auto}
+.chat-log li{align-items:flex-start;padding:9px 0;border-top:1px solid var(--line)}
+.chat-log strong{font-size:.875rem;color:#ffe3d8}
+.chat-log p{margin:0;overflow-wrap:anywhere}
+.chat-log .avatar{width:31px}
+.chat-hint{font-size:.875rem;margin:9px 0}
+.chat-hint:empty{display:none}
+#chatForm{display:flex;align-items:center;gap:8px;margin-top:12px}
+#chatForm input{margin:0;min-width:0}
+#chatStatus{color:#ffb4a6}
+

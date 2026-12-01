@@ -36,6 +36,10 @@
       <p id="roomHelp">Start a room and share its four-digit code with your crew.</p>
       <label>Nickname<input id="name" required maxlength="24" autocomplete="nickname" placeholder="Enter your nickname"></label>
       <label id="pinField" hidden>Room code<input id="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="4 digits"></label>
+      <details class="avatar-picker">
+        <summary><span id="chosenAvatar" class="avatar" aria-hidden="true"></span><span>Choose your portrait<small id="avatarName"></small></span></summary>
+        <div id="avatarGrid" class="avatar-grid" role="group" aria-label="Portrait choices"></div>
+      </details>
       <button type="submit" id="enterRoom">Create room</button>
     </form>
     <a class="guide-link" href="#rules">New here? Read the rules</a>
@@ -54,11 +58,24 @@
 <button id="start" hidden>Start game</button>
 <div id="choices" class="row"></div>
 </section>
-<section class="panel"><h2>Players</h2><ul id="players"></ul></section>
+<div class="game-sidebar">
+  <section class="panel"><h2>Players</h2><ul id="players"></ul></section>
+  <section class="panel chat-panel" aria-labelledby="chatTitle">
+    <h2 id="chatTitle">Room chat</h2>
+    <p id="chatEmpty">No messages yet.</p>
+    <ol id="chatLog" class="chat-log" aria-label="Recent messages" aria-live="polite"></ol>
+    <p id="chatHint" class="chat-hint"></p><p id="chatStatus" class="chat-hint" role="status"></p>
+    <form id="chatForm">
+      <label class="sr-only" for="chatInput">Message</label>
+      <input id="chatInput" autocomplete="off" placeholder="Write a message" required maxlength="220">
+      <button type="submit">Send</button>
+    </form>
+  </section>
+</div>
 <section class="panel" id="history" hidden><h2>Round history</h2><ul id="log"></ul></section>
 </div>
 <section id="rules" class="panel" aria-labelledby="rulesTitle">
-  <div class="guide-heading"><h2 id="rulesTitle">How to play</h2><p>Play with 4 to 16 people. Share a room code, join the same voice call, and keep your role secret.</p></div>
+  <div class="guide-heading"><h2 id="rulesTitle">How to play</h2><p>Play with 4 to 16 people. Share a room code, talk in room chat or a voice call, and keep your role secret.</p></div>
   <h3>Meet the roles</h3>
   <div class="role-grid">
     <article class="guide-card"><div class="role-art spy" aria-hidden="true"></div><div class="guide-copy"><h4>Spy</h4><p>See who the other Spies are. At night, vote for a player outside your team to remove. During the day, blend in and vote with everyone else.</p></div></article>
@@ -68,7 +85,7 @@
   <h3>What happens each round</h3>
   <ol class="round-guide">
     <li><h4>Night <small>45 sec</small></h4><p>Spies and the Medic make private choices. The Spies target the player with the most Spy votes. If their votes tie or the target is protected, everyone survives.</p></li>
-    <li><h4>Discussion <small>75 sec</small></h4><p>See what happened overnight. Talk through your suspicions in your voice call. Eliminated players sit out the rest of the match.</p></li>
+    <li><h4>Discussion <small>75 sec</small></h4><p>See what happened overnight. Talk through your suspicions in room chat or a voice call. Eliminated players sit out the rest of the match.</p></li>
     <li><h4>Vote <small>35 sec</small></h4><p>Everyone still in picks one other player. The player with the most votes is out and their role is revealed. If the vote ties, everyone stays.</p></li>
   </ol>
   <div class="win-guide"><p><strong>Crew wins</strong> when every Spy is out. The Medic is on the Crew team.</p><p><strong>Spies win</strong> when they equal or outnumber everyone else still in.</p></div>
@@ -86,16 +103,14 @@ const inviteCode = new URLSearchParams(location.search).get('room');
 el('pin').value = /^\d{4}$/.test(inviteCode || '') ? inviteCode : '';
 let seat = null;
 let state = null;
-let busy = false;
+let inflight;
 let focusKey = '';
 try {
   seat = JSON.parse(sessionStorage.getItem('after-hours-seat'));
   if (inviteCode && seat?.code !== inviteCode) seat = null;
 } catch {}
 
-async function send(action, extra = {}) {
-  if (busy) return;
-  busy = true;
+async function request(action, extra) {
   try {
     const response = await fetch('/api', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -111,17 +126,37 @@ async function send(action, extra = {}) {
     state = data.state;
     audio.update(state, seat.code);
     render();
-    if (action !== 'state' || el('error').dataset.poll === 'true') set('error', '');
+    if (action === 'chat') set('chatStatus', '');
+    else if (action !== 'state' || el('error').dataset.poll === 'true') set('error', '');
+    return true;
   } catch (error) {
-    el('error').dataset.poll = String(action === 'state');
-    set('error', error.message);
-  } finally { busy = false; }
+    if (action === 'chat') set('chatStatus', error.message);
+    else {
+      el('error').dataset.poll = String(action === 'state');
+      set('error', error.message);
+    }
+    return false;
+  }
+}
+
+async function send(action, extra = {}) {
+  while (inflight) {
+    if (action === 'state') return false;
+    await inflight;
+  }
+  inflight = request(action, extra);
+  try { return await inflight; }
+  finally { inflight = null; }
 }
 
 function reset() {
   seat = null;
   state = null;
   audio.update(null);
+  chatKey = '';
+  el('chatLog').replaceChildren();
+  el('chatInput').value = '';
+  set('chatStatus', '');
   focusKey = '';
   sessionStorage.removeItem('after-hours-seat');
   el('entry').hidden = false;
@@ -144,7 +179,7 @@ function render() {
   const description = {
     lobby: players.length + ' players joined. Share the room code to invite more.',
     night: canPick ? ({ Medic: 'Who do you want to protect?', Saboteur: 'Who do you want to remove?' }[role] || 'Choose a player to investigate.') : 'Wait for the night to end.',
-    discussion: 'Discuss what happened in your call. Voting opens when the timer ends.',
+    discussion: 'Discuss what happened in room chat or your call. Voting opens when the timer ends.',
     vote: 'Vote for someone to remove. A tie leaves everyone in.',
     end: 'The host can start a rematch with the same players.'
   };
@@ -154,11 +189,17 @@ function render() {
   set('roleName', roleLabel || role || '');
   set('roleInstruction', alive ? instruction || '' : 'You are out. You can still follow the match.');
   set('clue', clue || '');
+  renderChat(state);
   el('start').hidden = !(host && ['lobby', 'end'].includes(phase));
   el('start').disabled = players.length < 4;
   set('start', phase === 'end' ? 'Play again' : 'Start game');
-  list('players', players.map(p => p.name + (p.id === me ? ' (you)' : '') +
-    (p.alive ? '' : ' | Out') + (p.role ? ' | ' + (p.roleLabel || p.role) : '')));
+  el('players').replaceChildren(...players.map(p => {
+    const item = document.createElement('li');
+    item.append(portraitNode(p.avatar), document.createTextNode(
+      p.name + (p.id === me ? ' (you)' : '') + (p.alive ? '' : ' | Out') +
+      (p.role ? ' | ' + (p.roleLabel || p.role) : '')));
+    return item;
+  }));
   list('log', log);
   el('history').hidden = !log.length;
   const key = JSON.stringify([phase, round, role, canPick, acted, players]);
@@ -176,6 +217,97 @@ function render() {
   timer();
 }
 
+const portraitNames = [
+  'Fedora and cigar', 'Fur collar', 'Bowler hat', 'Black umbrella',
+  'Cloche and fur', 'Pinstripes and umbrella', 'Wide-brim hat', 'Flat cap',
+  'Gray mustache', 'Long hair and fur', 'Panama hat', 'Velvet hat and umbrella',
+  'Light fur coat', 'Dark trilby', 'Tailored fur collar', 'Scarf and fedora'
+];
+let selectedAvatar = 0;
+let chatKey = '';
+let sendingChat = false;
+try {
+  const saved = Number(localStorage.getItem('after-hours-avatar'));
+  if (Number.isInteger(saved) && saved >= 0 && saved < portraitNames.length) selectedAvatar = saved;
+} catch {}
+
+function paintPortrait(node, index) {
+  const portrait = Number.isInteger(index) && index >= 0 && index < 16 ? index : 0;
+  node.style.backgroundPosition = (portrait % 4) * 100 / 3 + '% ' + Math.floor(portrait / 4) * 100 / 3 + '%';
+}
+function portraitNode(index) {
+  const node = document.createElement('span');
+  node.className = 'avatar';
+  node.setAttribute('aria-hidden', 'true');
+  paintPortrait(node, index);
+  return node;
+}
+function selectAvatar(index) {
+  selectedAvatar = index;
+  paintPortrait(el('chosenAvatar'), index);
+  set('avatarName', portraitNames[index]);
+  [...el('avatarGrid').children].forEach((button, i) =>
+    button.setAttribute('aria-pressed', String(i === index)));
+  try { localStorage.setItem('after-hours-avatar', String(index)); } catch {}
+}
+el('avatarGrid').replaceChildren(...portraitNames.map((name, i) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.title = name;
+  button.setAttribute('aria-label', name);
+  button.append(portraitNode(i));
+  button.onclick = () => selectAvatar(i);
+  return button;
+}));
+selectAvatar(selectedAvatar);
+
+function renderChat(room) {
+  const messages = room.chat || [];
+  const key = messages.map(m => m.id).join(',');
+  const feed = el('chatLog');
+  if (key !== chatKey) {
+    chatKey = key;
+    const follow = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 40;
+    const old = new Map([...feed.children].map(item => [item.dataset.id, item]));
+    for (const item of old.values()) {
+      if (!messages.some(m => m.id === item.dataset.id)) item.remove();
+    }
+    for (const message of messages) {
+      if (old.has(message.id)) continue;
+      const item = document.createElement('li');
+      item.dataset.id = message.id;
+      const text = document.createElement('div');
+      const name = document.createElement('strong');
+      const body = document.createElement('p');
+      name.textContent = message.name;
+      body.textContent = message.message;
+      text.append(name, body);
+      item.append(portraitNode(message.avatar), text);
+      feed.append(item);
+    }
+    if (follow) feed.scrollTop = feed.scrollHeight;
+  }
+  el('chatEmpty').hidden = messages.length > 0;
+  const writable = room.canChat === true;
+  el('chatInput').disabled = !writable;
+  el('chatForm').querySelector('button').disabled = !writable || sendingChat;
+  set('chatHint', writable ? '' : room.phase === 'night'
+    ? 'Chat pauses at night.' : 'You can read chat after elimination. Posting returns when the match ends.');
+}
+
+el('chatForm').onsubmit = async event => {
+  event.preventDefault();
+  if (!state?.canChat || sendingChat) return;
+  const input = el('chatInput');
+  const message = input.value;
+  if (!message.trim()) return;
+  sendingChat = true;
+  renderChat(state);
+  const sent = await send('chat', { message });
+  sendingChat = false;
+  if (sent && input.value === message) input.value = '';
+  if (state) renderChat(state);
+};
 let roomMode;
 function setRoomMode(mode) {
   roomMode = mode;
@@ -193,12 +325,12 @@ el('joinMode').onclick = () => setRoomMode('join');
 setRoomMode(el('pin').value ? 'join' : 'create');
 el('joinForm').onsubmit = event => {
   event.preventDefault();
-  const data = { name: el('name').value };
+  const data = { name: el('name').value, avatar: selectedAvatar };
   if (roomMode === 'join') data.code = el('pin').value;
   send(roomMode, data);
 };
 el('start').onclick = () => send('start');
-el('leave').onclick = () => { if (!busy) reset(); };
+el('leave').onclick = () => { if (!inflight) reset(); };
 el('invite').onclick = async () => {
   const url = new URL(location.href);
   url.searchParams.set('room', seat.code);
@@ -210,6 +342,9 @@ setInterval(() => { if (seat) send('state'); }, 1800);
 setInterval(timer, 250);
 </script>
 </html>
+
+
+
 
 
 

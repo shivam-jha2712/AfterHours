@@ -8,15 +8,21 @@ const roleInfo = {
   Crew: 'Wait during the night. Discuss what happened during the day and vote out the Spies.'
 };
 
+function canChat(room, player) {
+  return room.phase === 'lobby' || room.phase === 'end' ||
+    (player.alive && ['discussion', 'vote'].includes(room.phase));
+}
+
 function snapshot(room, me) {
   const canSeeRole = p => room.phase === 'end' || !p.alive || (me.role === 'Saboteur' && p.role === me.role);
   const { phase, round, ends, log, winner } = room;
   return {
     phase, round, ends, log, winner, host: room.host === me.id,
+    chat: room.chat || [], canChat: canChat(room, me), avatar: me.avatar ?? 0,
     me: me.id, role: me.role, roleLabel: roleLabel(me.role), instruction: roleInfo[me.role], alive: me.alive,
     acted: Object.hasOwn(room.actions, me.id), clue: room.clues[me.id],
     players: room.players.map(p => ({
-      id: p.id, name: p.name, alive: p.alive,
+      id: p.id, name: p.name, avatar: p.avatar ?? 0, alive: p.alive,
       role: canSeeRole(p) ? p.role : undefined,
       roleLabel: canSeeRole(p) ? roleLabel(p.role) : undefined
     }))
@@ -96,8 +102,8 @@ function start(room) {
   setPhase(room, 'night', 45);
 }
 
-function player(name) {
-  return { name, id: crypto.randomUUID(), token: crypto.randomUUID(), alive: true };
+function player(name, avatar) {
+  return { name, avatar, id: crypto.randomUUID(), token: crypto.randomUUID(), alive: true };
 }
 
 async function api(request, db) {
@@ -111,10 +117,11 @@ async function api(request, db) {
   try { body = JSON.parse(raw); } catch { return json({ error: 'Invalid request.' }, 400); }
   if (!body || typeof body !== 'object') return json({ error: 'Invalid request.' }, 400);
   const { action, code, token, target, phase, round } = body;
+  const avatar = Number.isInteger(body.avatar) && body.avatar >= 0 && body.avatar < 16 ? body.avatar : 0;
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (['create', 'join'].includes(action) && (!name || name.length > 24)) return json({ error: 'Enter a nickname of 1 to 24 characters.' }, 400);
   if (action === 'create') {
-    const me = player(name);
+    const me = player(name, avatar);
     const room = { players: [me], host: me.id, phase: 'lobby', round: 0, ends: 0, actions: {}, clues: {}, log: [] };
     for (let i = 0; i < 16; i++) {
       const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
@@ -134,13 +141,24 @@ async function api(request, db) {
     if (action === 'join' && !me) {
       if (room.phase !== 'lobby' || room.players.length >= 16) return json({ error: 'This room is full or already playing.' }, 409);
       if (room.players.some(p => p.name.toLowerCase() === name.toLowerCase())) return json({ error: 'Choose a different nickname.' }, 409);
-      me = player(name);
+      me = player(name, avatar);
       room.players.push(me);
       changed = true;
     }
     if (!me) return json({ error: 'Your seat could not be restored.' }, 403);
     if (['night', 'discussion', 'vote'].includes(room.phase) && Date.now() >= room.ends) {
       advance(room);
+      changed = true;
+    }
+    if (action === 'chat') {
+      if (!canChat(room, me)) return json({ error: 'Chat is currently read-only for you.' }, 409);
+      const message = typeof body.message === 'string' ? body.message.trim().replace(/\s+/g, ' ') : '';
+      if (!message || message.length > 220) return json({ error: 'Enter a message of 1 to 220 characters.' }, 400);
+      const now = Date.now();
+      if (now - (me.lastChat || 0) < 1500) return json({ error: 'Wait a moment before sending another message.' }, 429);
+      me.lastChat = now;
+      room.chat = (room.chat || []).slice(-29);
+      room.chat.push({ id: crypto.randomUUID(), player: me.id, name: me.name, avatar: me.avatar ?? 0, message });
       changed = true;
     }
     if (action === 'start') {
@@ -204,6 +222,7 @@ export default {
     }
   }
 };
+
 
 
 
