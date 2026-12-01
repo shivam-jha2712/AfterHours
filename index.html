@@ -6,7 +6,7 @@
 <title>After Hours</title>
 <style>/* APP_STYLE */</style>
 <main>
-<nav><span class="brand"><span aria-hidden="true">&#9670;</span>After Hours</span><span class="tag">Online multiplayer &middot; 4&ndash;16 players</span></nav>
+<nav><span class="brand"><span aria-hidden="true">&#9670;</span>After Hours</span><span class="tag">Online multiplayer &middot; 4&ndash;16 players</span><button type="button" class="secondary sound-button" id="sound" aria-pressed="false">Sound off</button></nav>
 <p id="error" role="status"></p>
 <div class="shell">
 <header class="hero"><p class="kicker">Social deduction</p><h1>After Hours</h1><p>Spies are hiding among the crew. Find them before they take over.</p></header>
@@ -47,8 +47,10 @@
   <div class="win-guide"><p><strong>Crew wins</strong> when every Spy is out. The Medic is on the Crew team.</p><p><strong>Spies win</strong> when they equal or outnumber everyone else still in.</p></div>
 </section>
 </main>
-<script>
+<script>/* GAME_AUDIO */
+
 const el = id => document.getElementById(id);
+const audio = createGameAudio(el('sound'));
 const set = (id, value) => { el(id).textContent = value; };
 const list = (id, items) => el(id).replaceChildren(...items.map(text => {
   const li = document.createElement('li'); li.textContent = text; return li;
@@ -80,6 +82,7 @@ async function send(action, extra = {}) {
     seat = { code: data.code, token: data.token };
     sessionStorage.setItem('after-hours-seat', JSON.stringify(seat));
     state = data.state;
+    audio.update(state, seat.code);
     render();
     if (action !== 'state' || el('error').dataset.poll === 'true') set('error', '');
   } catch (error) {
@@ -91,6 +94,7 @@ async function send(action, extra = {}) {
 function reset() {
   seat = null;
   state = null;
+  audio.update(null);
   focusKey = '';
   sessionStorage.removeItem('after-hours-seat');
   el('entry').hidden = false;
@@ -163,6 +167,7 @@ setInterval(() => { if (seat) send('state'); }, 1800);
 setInterval(timer, 250);
 </script>
 </html>
+
 
 
 
