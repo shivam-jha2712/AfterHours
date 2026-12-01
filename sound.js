@@ -1,8 +1,9 @@
 function createGameAudio(button, status) {
-  const music = new Audio('/audio/music.wav');
+  const music = new Audio('/audio/moil.mp3');
   const effects = new Audio();
+  music.preload = 'none';
   music.loop = true;
-  music.volume = .25;
+  music.volume = .5;
   effects.volume = .48;
   effects.preload = 'none';
   let previous;
@@ -63,3 +64,5 @@ function createGameAudio(button, status) {
     }
   };
 }
+
+

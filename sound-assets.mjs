@@ -32,14 +32,6 @@ function track(seconds, notes) {
 }
 
 export function audioAssets() {
-  const notes = [];
-  const chords = [[45, 57, 60, 64], [41, 57, 60, 65], [43, 55, 62, 65], [40, 56, 59, 64]];
-  for (const [index, [bass, a, b, c]] of chords.entries()) {
-    const start = index * 3;
-    notes.push([start, 2, bass, .30], [start + .12, 1.2, a, .23],
-      [start + .76, 1.2, c, .17], [start + 1.52, 1.3, b, .20],
-      [start + 2.26, .72, a, .15]);
-  }
   const motifs = {
     night: [57, 52, 45],
     elimination: [57, 48, 38],
@@ -47,10 +39,8 @@ export function audioAssets() {
     vote: [52, 57, 52],
     end: [45, 52, 57, 64]
   };
-  return {
-    music: track(12, notes),
-    ...Object.fromEntries(Object.entries(motifs).map(([name, riff]) => [
+  return Object.fromEntries(Object.entries(motifs).map(([name, riff]) => [
       name, track(1.15, riff.map((note, index) => [index * .17, .6, note, .52]))
-    ]))
-  };
+    ]));
 }
+

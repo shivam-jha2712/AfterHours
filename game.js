@@ -177,7 +177,7 @@ export default {
       const { type, data } = assets[path];
       const bytes = Uint8Array.from(atob(data), character => character.charCodeAt(0));
       const headers = new Headers({ 'Content-Type': type, 'Cache-Control': 'public, max-age=86400' });
-      if (type === 'audio/wav') {
+      if (type.startsWith('audio/')) {
         headers.set('Accept-Ranges', 'bytes');
         const requested = request.headers.get('Range');
         if (requested) {
@@ -204,6 +204,7 @@ export default {
     }
   }
 };
+
 
 
 

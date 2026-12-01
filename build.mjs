@@ -9,6 +9,9 @@ const files = {
   '/hero.jpg': ['hero.jpg', 'image/jpeg'],
   '/roles.jpg': ['roles.jpg', 'image/jpeg'],
   '/favicon.ico': ['icons/favicon.ico', 'image/vnd.microsoft.icon'],
+  '/icons/tab-icon-v2-32.png': ['icons/tab-icon-v2-32.png', 'image/png'],
+  '/icons/tab-icon-v2-48.png': ['icons/tab-icon-v2-48.png', 'image/png'],
+  '/audio/moil.mp3': ['media/moil.mp3', 'audio/mpeg'],
   '/icons/icon-180.png': ['icons/icon-180.png', 'image/png'],
   '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'],
   '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'],
@@ -33,4 +36,5 @@ for (const [name, data] of Object.entries(audioAssets())) {
 }
 const definitions = 'const html = ' + JSON.stringify(html) + ';\nconst assets = ' + JSON.stringify(assets) + ';\n';
 writeFileSync('dist/server/index.js', definitions + readFileSync('game.js', 'utf8'));
+
 

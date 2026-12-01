@@ -44,3 +44,10 @@ Open the Workers URL Wrangler prints and try hosting and joining a room in
 two separate browser sessions. To deploy future commits from GitHub, import
 the repository in Cloudflare Workers Builds with this folder as the project
 root. Apply any pending D1 migrations before deploying changes that use them.
+
+## Audio credit
+
+The background track is [Moil by Ruskerdax](https://opengameart.org/content/moil),
+released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The bundled MP3 is compressed and lowered in volume for gameplay. Phase cues
+are synthesized during the build.
