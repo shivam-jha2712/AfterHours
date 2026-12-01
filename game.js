@@ -1,21 +1,24 @@
 const lifetime = 8 * 60 * 60 * 1000;
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+const roleLabel = role => role === 'Saboteur' ? 'Spy' : role;
 const roleInfo = {
-  Saboteur: 'Choose someone to remove at night. Win when your team equals or outnumbers the crew.',
+  Saboteur: 'Pick one player outside your team to remove tonight. If the Spies tie on a target, nobody is removed.',
   Analyst: 'Investigate one player each night. Only you see the result.',
-  Medic: 'Protect one player each night. You can protect yourself.',
-  Crew: 'Discuss the clues and vote out the Saboteurs.'
+  Medic: 'Protect one player from the Spies tonight. You can choose yourself.',
+  Crew: 'Wait during the night. Discuss what happened during the day and vote out the Spies.'
 };
 
 function snapshot(room, me) {
+  const canSeeRole = p => room.phase === 'end' || !p.alive || (me.role === 'Saboteur' && p.role === me.role);
   const { phase, round, ends, log, winner } = room;
   return {
     phase, round, ends, log, winner, host: room.host === me.id,
-    me: me.id, role: me.role, instruction: roleInfo[me.role], alive: me.alive,
+    me: me.id, role: me.role, roleLabel: roleLabel(me.role), instruction: roleInfo[me.role], alive: me.alive,
     acted: Object.hasOwn(room.actions, me.id), clue: room.clues[me.id],
     players: room.players.map(p => ({
       id: p.id, name: p.name, alive: p.alive,
-      role: phase === 'end' || !p.alive || (me.role === 'Saboteur' && p.role === me.role) ? p.role : undefined
+      role: canSeeRole(p) ? p.role : undefined,
+      roleLabel: canSeeRole(p) ? roleLabel(p.role) : undefined
     }))
   };
 }
@@ -38,14 +41,14 @@ function checkWin(room) {
   const living = room.players.filter(p => p.alive);
   const sabotage = living.filter(p => p.role === 'Saboteur').length;
   if (sabotage && sabotage < living.length - sabotage) return false;
-  room.winner = sabotage ? 'Saboteurs' : 'Crew';
+  room.winner = sabotage ? 'Spies' : 'Crew';
   setPhase(room, 'end', 0);
   return true;
 }
 
 function eliminate(room, player) {
   player.alive = false;
-  return player.name + ' was removed. Role: ' + player.role + '.';
+  return player.name + ' was removed. Role: ' + roleLabel(player.role) + '.';
 }
 
 function advance(room) {
@@ -58,7 +61,7 @@ function advance(room) {
     for (const [actor, id] of actions) {
       if (find(actor).role === 'Analyst' && find(id)) {
         const subject = find(id);
-        room.clues[actor] = 'Round ' + room.round + ': ' + subject.name + (subject.role === 'Saboteur' ? ' is a Saboteur.' : ' is on the crew.');
+        room.clues[actor] = 'Round ' + room.round + ': ' + subject.name + (subject.role === 'Saboteur' ? ' is a Spy.' : ' is on the crew.');
       }
     }
     room.log.unshift(target && !protectedIds.includes(target.id) ? eliminate(room, target) : 'Everyone survived the night.');
@@ -78,8 +81,7 @@ function advance(room) {
 function start(room) {
   const count = room.players.length;
   const roles = Array(Math.max(1, Math.floor(count / 4))).fill('Saboteur');
-  roles.push('Analyst');
-  if (count >= 6) roles.push('Medic');
+  roles.push('Medic');
   while (roles.length < count) roles.push('Crew');
   const rng = new Uint32Array(1);
   for (let i = roles.length - 1; i > 0; i--) {
@@ -171,8 +173,9 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (path === '/') return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-    if (path === '/hero.jpg') {
-      return new Response(Uint8Array.from(atob(hero), character => character.charCodeAt(0)), {
+    if (path === '/hero.jpg' || path === '/roles.jpg') {
+      const image = path === '/hero.jpg' ? hero : rolesArt;
+      return new Response(Uint8Array.from(atob(image), character => character.charCodeAt(0)), {
         headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }
       });
     }
@@ -184,4 +187,6 @@ export default {
     }
   }
 };
+
+
 
