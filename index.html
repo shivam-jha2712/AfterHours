@@ -63,15 +63,8 @@
 </section>
 <section class="table-view" aria-label="First-person table">
   <div id="tableViewport" class="table-viewport" tabindex="0" aria-label="Look around the table" aria-describedby="tableHelp">
-    <div class="table-backdrop"></div>
-    <div class="table-scene" aria-hidden="true">
-      <div class="table-world">
-        <div class="table-pedestal"></div>
-        <div class="table-rim"></div>
-        <div class="table-top"><div class="table-inlay"></div><div class="table-mark"></div></div>
-        <div id="tableSeats"></div>
-      </div>
-    </div>
+    <canvas id="tableCanvas" class="table-canvas" aria-hidden="true"></canvas>
+    <p id="tableStatus" class="table-status" role="status">Loading the 3D room...</p>
     <div class="table-overlay"><strong id="tablePhase">Lobby</strong><span>Your seat</span></div>
   </div>
   <div class="table-tools">
@@ -122,7 +115,7 @@
 /* TABLE_VIEW */
 
 const el = id => document.getElementById(id);
-const tableView = createTableView(el('tableViewport'), el('tableSeats'), el('tablePhase'), el('centerLook'));
+const tableView = createTableView(el('tableViewport'), el('tableCanvas'), el('tableStatus'), el('tablePhase'), el('centerLook'));
 const audio = createGameAudio(el('sound'), el('soundStatus'), el('musicVolume'), el('musicLevel'));
 const set = (id, value) => { el(id).textContent = value; };
 const list = (id, items) => el(id).replaceChildren(...items.map(text => {
@@ -204,7 +197,7 @@ function render() {
   el('game').hidden = false;
   document.body.classList.add('in-game');
   set('roomCode', seat.code);
-  tableView.update(state, portraitNode);
+  tableView.update(state);
   set('phase', { lobby: 'Waiting for players', night: 'Night ' + round, discussion: 'Day ' + round, vote: 'Cast your vote', end: winner + ' win' }[phase]);
   const canPick = alive && (phase === 'vote' || phase === 'night' && role !== 'Crew');
   const description = {
@@ -373,6 +366,7 @@ setInterval(() => { if (seat) send('state'); }, 1800);
 setInterval(timer, 250);
 </script>
 </html>
+
 
 
 

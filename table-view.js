@@ -1,25 +1,53 @@
-﻿function createTableView(viewport, seats, badge, resetButton) {
+﻿function createTableView(viewport, canvas, status, badge, resetButton) {
   const phases = { lobby: 'Lobby', night: 'Night', discussion: 'Discussion', vote: 'Voting', end: 'Match ended' };
   let yaw = 0;
   let pitch = 0;
   let pointer;
   let seatKey = '';
+  let scenePhase;
+  let scene;
+  let loading;
+  let room;
 
   function look(horizontal, vertical) {
-    yaw = Math.min(27, Math.max(-27, horizontal));
-    pitch = Math.min(12, Math.max(-12, vertical));
-    viewport.style.setProperty('--look-x', yaw + 'deg');
-    viewport.style.setProperty('--look-y', pitch + 'deg');
-    viewport.style.setProperty('--look-shift', -yaw * 1.15 + 'px');
-    viewport.style.setProperty('--look-height', pitch * .75 + 'px');
+    yaw = Math.min(75, Math.max(-75, horizontal));
+    pitch = Math.min(25, Math.max(-25, vertical));
+    scene?.look(yaw, pitch);
   }
 
   function resize() {
-    if (!viewport.clientWidth) return;
-    viewport.style.setProperty('--table-scale', Math.min(1.12, Math.max(.48, viewport.clientWidth / 875)));
+    scene?.resize(viewport.clientWidth, viewport.clientHeight);
   }
   if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(viewport);
   else window.addEventListener('resize', resize);
+
+  function show(data) {
+    if (scenePhase !== data.phase) {
+      scene.phase(data.phase);
+      scenePhase = data.phase;
+    }
+    const own = data.players.findIndex(player => player.id === data.me);
+    const others = data.players.slice(own + 1).concat(data.players.slice(0, own));
+    const key = JSON.stringify(others.map(({ id, name, avatar, alive }) => [id, name, avatar, alive]));
+    if (key !== seatKey) {
+      seatKey = key;
+      scene.updateSeats(others);
+    }
+  }
+
+  function openScene() {
+    if (loading) return;
+    loading = import('/table-scene.js').then(({ createScene }) => {
+      scene = createScene(canvas);
+      resize();
+      look(yaw, pitch);
+      if (room) show(room);
+      status.hidden = true;
+    }).catch(() => {
+      status.textContent = 'The 3D room could not load. You can still use the player list and game controls below.';
+      resetButton.disabled = true;
+    });
+  }
 
   resetButton.onclick = () => look(0, 0);
   viewport.addEventListener('pointerdown', event => {
@@ -30,15 +58,15 @@
   });
   viewport.addEventListener('pointermove', event => {
     if (event.pointerId !== pointer?.id) return;
-    look(pointer.yaw + (event.clientX - pointer.x) * .19,
-      pointer.pitch - (event.clientY - pointer.y) * .13);
+    look(pointer.yaw + (event.clientX - pointer.x) * .29,
+      pointer.pitch - (event.clientY - pointer.y) * .16);
   });
   viewport.addEventListener('lostpointercapture', event => {
     if (event.pointerId !== pointer?.id) return;
     pointer = undefined;
     viewport.classList.remove('looking');
   });
-  const keys = { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] };
+  const keys = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 4], ArrowDown: [0, -4] };
   viewport.addEventListener('keydown', event => {
     if (event.key === 'Home') {
       event.preventDefault();
@@ -49,43 +77,35 @@
       look(yaw + x, pitch + y);
     }
   });
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    status.textContent = 'Reconnecting the 3D room...';
+    status.hidden = false;
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    if (!scene) return;
+    if (room) {
+      seatKey = '';
+      show(room);
+    }
+    resize();
+    status.hidden = true;
+  });
 
   return {
     reset() {
+      room = undefined;
       look(0, 0);
       seatKey = '';
-      seats.replaceChildren();
+      scene?.updateSeats([]);
     },
-    update(room, portrait) {
-      resize();
-      viewport.dataset.phase = room.phase;
-      const phase = phases[room.phase];
-      const text = room.round > 0 && room.phase !== 'end' ? phase + ' · Round ' + room.round : phase;
+    update(data) {
+      room = data;
+      const phase = phases[data.phase];
+      const text = data.round > 0 && data.phase !== 'end' ? phase + ' · Round ' + data.round : phase;
       if (badge.textContent !== text) badge.textContent = text;
-
-      // Rotate join order so every browser places its own seat at the near edge.
-      const own = room.players.findIndex(player => player.id === room.me);
-      const others = room.players.slice(own + 1).concat(room.players.slice(0, own));
-      const key = JSON.stringify(others.map(({ id, name, avatar, alive }) => [id, name, avatar, alive]));
-      if (key === seatKey) return;
-      seatKey = key;
-      seats.replaceChildren(...others.map((player, index) => {
-        const angle = 2 * Math.PI * (index + 1) / (others.length + 1);
-        const x = Math.sin(angle) * 335;
-        const z = Math.cos(angle) * 186;
-        const seat = document.createElement('div');
-        seat.className = 'table-seat';
-        seat.classList.toggle('seat-out', !player.alive);
-        seat.style.transform = 'translate3d(' + x + 'px, 0, ' + z + 'px)';
-        const chair = document.createElement('div');
-        chair.className = 'table-chair';
-        const name = document.createElement('span');
-        name.className = 'table-name';
-        name.textContent = player.name;
-        seat.append(chair, portrait(player.avatar), name);
-        return seat;
-      }));
-      viewport.classList.toggle('crowded', others.length > 9);
+      if (scene) show(data);
+      else openScene();
     }
   };
 }

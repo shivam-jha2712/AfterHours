@@ -7,6 +7,7 @@ A browser-based social deduction game for 4 to 16 players. Guests join with a fo
 Use Node.js 24.
 
 ```sh
+npm ci
 npm run build
 npm start
 ```
@@ -51,3 +52,4 @@ The background track is [Moil by Ruskerdax](https://opengameart.org/content/moil
 released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 The bundled MP3 is compressed and lowered in volume for gameplay. Phase cues
 are synthesized during the build.
+

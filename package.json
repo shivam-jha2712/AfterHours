@@ -1,1 +1,1 @@
-{"type":"module","scripts":{"build":"node build.mjs","start":"node local.mjs"}}
+{"type":"module","scripts":{"build":"node build.mjs","start":"node local.mjs"},"devDependencies":{"esbuild":"^0.25.12","three":"^0.180.0"}}

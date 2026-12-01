@@ -1,5 +1,6 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { build } from 'esbuild';
 import { audioAssets } from './sound-assets.mjs';
 
 const style = readFileSync('style.css', 'utf8').trim();
@@ -8,7 +9,6 @@ const html = readFileSync('index.html', 'utf8').replace('/* APP_STYLE */', () =>
   .replace('/* TABLE_VIEW */', () => readFileSync('table-view.js', 'utf8'));
 const files = {
   '/hero.jpg': ['hero.jpg', 'image/jpeg'],
-  '/table-room.jpg': ['media/table-room.jpg', 'image/jpeg'],
   '/roles.jpg': ['roles.jpg', 'image/jpeg'],
   '/avatars.jpg': ['media/avatars.jpg', 'image/jpeg'],
   '/favicon.ico': ['icons/favicon.ico', 'image/vnd.microsoft.icon'],
@@ -37,8 +37,24 @@ for (const [name, data] of Object.entries(audioAssets())) {
   writeFileSync('dist/client' + route, data);
   assets[route] = { type: 'audio/wav', data: data.toString('base64') };
 }
+const moduleRoute = '/table-scene.js';
+await build({
+  entryPoints: ['table-scene.js'],
+  outfile: 'dist/client' + moduleRoute,
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  target: 'es2022',
+  legalComments: 'inline'
+});
+assets[moduleRoute] = {
+  type: 'text/javascript; charset=utf-8',
+  data: readFileSync('dist/client' + moduleRoute).toString('base64')
+};
+
 const definitions = 'const html = ' + JSON.stringify(html) + ';\nconst assets = ' + JSON.stringify(assets) + ';\n';
 writeFileSync('dist/server/index.js', definitions + readFileSync('game.js', 'utf8'));
+
 
 
 
