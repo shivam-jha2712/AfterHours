@@ -1,12 +1,28 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 const style = readFileSync('style.css', 'utf8').trim();
 const html = readFileSync('index.html', 'utf8').replace('/* APP_STYLE */', () => style)
   .replace('/* GAME_AUDIO */', () => readFileSync('sound.js', 'utf8'));
-const hero = readFileSync('hero.jpg').toString('base64');
-const rolesArt = readFileSync('roles.jpg').toString('base64');
-const definitions = 'const html = ' + JSON.stringify(html) + ';\nconst hero = ' + JSON.stringify(hero) + ';\nconst rolesArt = ' + JSON.stringify(rolesArt) + ';\n';
+const files = {
+  '/hero.jpg': ['hero.jpg', 'image/jpeg'],
+  '/roles.jpg': ['roles.jpg', 'image/jpeg'],
+  '/favicon.ico': ['icons/favicon.ico', 'image/vnd.microsoft.icon'],
+  '/icons/icon-180.png': ['icons/icon-180.png', 'image/png'],
+  '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'],
+  '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'],
+  '/app.webmanifest': ['app.webmanifest', 'application/manifest+json']
+};
+
 mkdirSync('dist/server', { recursive: true });
+mkdirSync('dist/client', { recursive: true });
+writeFileSync('dist/client/index.html', html);
+const assets = {};
+for (const [route, [source, type]] of Object.entries(files)) {
+  const destination = 'dist/client' + route;
+  mkdirSync(dirname(destination), { recursive: true });
+  copyFileSync(source, destination);
+  assets[route] = { type, data: readFileSync(source).toString('base64') };
+}
+const definitions = 'const html = ' + JSON.stringify(html) + ';\nconst assets = ' + JSON.stringify(assets) + ';\n';
 writeFileSync('dist/server/index.js', definitions + readFileSync('game.js', 'utf8'));
-
-

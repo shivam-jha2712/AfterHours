@@ -173,10 +173,10 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (path === '/') return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-    if (path === '/hero.jpg' || path === '/roles.jpg') {
-      const image = path === '/hero.jpg' ? hero : rolesArt;
-      return new Response(Uint8Array.from(atob(image), character => character.charCodeAt(0)), {
-        headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }
+    if (Object.hasOwn(assets, path)) {
+      const { type, data } = assets[path];
+      return new Response(Uint8Array.from(atob(data), character => character.charCodeAt(0)), {
+        headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=86400' }
       });
     }
     if (path !== '/api') return new Response('Not found', { status: 404 });
@@ -187,6 +187,7 @@ export default {
     }
   }
 };
+
 
 
 
