@@ -13,7 +13,16 @@
 <main>
 <nav class="site-nav" aria-label="Main navigation">
   <a href="/" class="brand"><img src="/icons/icon-192.png" alt="" width="34" height="34">After Hours</a>
-  <div class="nav-actions"><a href="#rules">How to play</a><button type="button" class="secondary sound-button" id="sound" aria-pressed="false">Enable sound</button></div>
+    <div class="nav-actions">
+    <a href="#rules">How to play</a>
+    <div class="sound-controls">
+      <button type="button" class="secondary sound-button" id="sound" aria-pressed="false">Enable sound</button>
+      <label class="music-volume" for="musicVolume">
+        <span>Music <output id="musicLevel" for="musicVolume">50%</output></span>
+        <input type="range" id="musicVolume" min="0" max="100" value="50">
+      </label>
+    </div>
+  </div>
   <span id="soundStatus" class="sr-only" role="status"></span>
 </nav>
 <p id="error" role="status"></p>
@@ -94,7 +103,7 @@
 <script>/* GAME_AUDIO */
 
 const el = id => document.getElementById(id);
-const audio = createGameAudio(el('sound'), el('soundStatus'));
+const audio = createGameAudio(el('sound'), el('soundStatus'), el('musicVolume'), el('musicLevel'));
 const set = (id, value) => { el(id).textContent = value; };
 const list = (id, items) => el(id).replaceChildren(...items.map(text => {
   const li = document.createElement('li'); li.textContent = text; return li;
@@ -342,6 +351,7 @@ setInterval(() => { if (seat) send('state'); }, 1800);
 setInterval(timer, 250);
 </script>
 </html>
+
 
 
 

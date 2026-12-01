@@ -91,7 +91,13 @@ function start(room) {
   while (roles.length < count) roles.push('Crew');
   const rng = new Uint32Array(1);
   for (let i = roles.length - 1; i > 0; i--) {
-    const j = crypto.getRandomValues(rng)[0] % (i + 1);
+    const positions = i + 1;
+    const limit = Math.floor(2 ** 32 / positions) * positions;
+    let draw;
+    do {
+      draw = crypto.getRandomValues(rng)[0];
+    } while (draw >= limit);
+    const j = draw % positions;
     [roles[i], roles[j]] = [roles[j], roles[i]];
   }
   room.players.forEach((p, i) => { p.role = roles[i]; p.alive = true; });
@@ -222,6 +228,7 @@ export default {
     }
   }
 };
+
 
 
 

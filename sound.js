@@ -1,13 +1,52 @@
-function createGameAudio(button, status) {
+function createGameAudio(button, status, slider, level) {
   const music = new Audio('/audio/moil.mp3');
   const effects = new Audio();
   music.preload = 'none';
   music.loop = true;
-  music.volume = .5;
+
   effects.volume = .48;
   effects.preload = 'none';
   let previous;
   let pending = false;
+  let musicContext, gain;
+  const volumeKey = 'after-hours-music-volume';
+
+  music.volume = .5;
+  const hasNativeVolume = music.volume === .5;
+  const AudioEngine = window.AudioContext || window.webkitAudioContext;
+  try {
+    const saved = localStorage.getItem(volumeKey);
+    if (saved !== null && /^\d{1,3}$/.test(saved) && Number(saved) <= 100) slider.value = saved;
+  } catch {}
+
+  function applyVolume() {
+    const value = Number(slider.value);
+    const volume = value / 100;
+    if (hasNativeVolume) music.volume = volume;
+    if (gain) gain.gain.setTargetAtTime(volume, musicContext.currentTime, .02);
+    music.muted = value === 0;
+    slider.style.setProperty('--burn', value + '%');
+    level.textContent = value + '%';
+  }
+
+  function enableVolumeFallback() {
+    if (hasNativeVolume || !AudioEngine) return;
+    if (!musicContext) {
+      musicContext = new AudioEngine();
+      const source = musicContext.createMediaElementSource(music);
+      gain = musicContext.createGain();
+      source.connect(gain);
+      gain.connect(musicContext.destination);
+    }
+    applyVolume();
+    return musicContext.resume();
+  }
+
+  slider.addEventListener('input', () => {
+    applyVolume();
+    try { localStorage.setItem(volumeKey, slider.value); } catch {}
+  });
+  applyVolume();
 
   function reflect() {
     if (pending) return;
@@ -29,11 +68,11 @@ function createGameAudio(button, status) {
     button.textContent = 'Starting sound...';
     status.textContent = '';
     try {
-      music.muted = false;
       if (music.error) music.load();
-      await music.play();
+      await Promise.all([enableVolumeFallback(), music.play()]);
       status.textContent = 'Sound enabled.';
     } catch {
+      music.pause();
       status.textContent = 'Sound could not start. Try enabling it again.';
     } finally {
       pending = false;
@@ -64,5 +103,6 @@ function createGameAudio(button, status) {
     }
   };
 }
+
 
 

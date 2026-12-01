@@ -110,3 +110,13 @@ body.in-game .phase-strip{display:none}
 #chatForm input{margin:0;min-width:0}
 #chatStatus{color:#ffb4a6}
 
+.sound-controls{display:grid;justify-items:stretch;gap:3px;min-width:122px}
+.music-volume{display:grid;gap:1px;margin:0;color:var(--muted);font-size:.875rem}
+.music-volume>span{display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.music-volume output{font-variant-numeric:tabular-nums}
+.music-volume input{--burn:50%;appearance:none;-webkit-appearance:none;width:100%;height:32px;min-height:32px;margin:0;padding:0;border:0;background:none;cursor:pointer}
+.music-volume input::-webkit-slider-runnable-track{height:10px;border:1px solid #9b5750;border-radius:999px;background:linear-gradient(90deg,#8a4c33 var(--burn),#543029 var(--burn),#6b3b32)}
+.music-volume input::-moz-range-track{height:8px;border:1px solid #9b5750;border-radius:999px;background:linear-gradient(90deg,#8a4c33 var(--burn),#543029 var(--burn),#6b3b32)}
+.music-volume input::-webkit-slider-thumb{-webkit-appearance:none;width:19px;height:19px;margin-top:-5.5px;border:2px solid #74352f;border-radius:50%;background:radial-gradient(circle at 37% 35%,#fff0ad,#ff9961 42%,#e75848 65%,#6f2929 86%);box-shadow:0 0 7px #ff835b88}
+.music-volume input::-moz-range-thumb{width:15px;height:15px;border:2px solid #74352f;border-radius:50%;background:radial-gradient(circle at 37% 35%,#fff0ad,#ff9961 42%,#e75848 65%,#6f2929 86%);box-shadow:0 0 7px #ff835b88}
+.music-volume input:focus-visible{outline-offset:1px}
