@@ -2,6 +2,7 @@ const lifetime = 8 * 60 * 60 * 1000;
 const inactiveAfter = 30_000;
 const heartbeatInterval = 8_000;
 const phaseSeconds = { night: 20, discussion: 30, vote: 35, end: 0 };
+const defaultOptionalRoles = { jester: true, sheriff: true };
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const roleInfo = {
   Mafia: 'At night, choose one player to eliminate. If the Mafia ties on a target, nobody is eliminated.',
@@ -50,6 +51,7 @@ function snapshot(room, me) {
   return {
     phase, round, ends, log, winner, winnerName, winReason, host: room.host === me.id,
     mafiaCount: mafiaCount(room), minimumPlayers: minimumPlayers(room),
+    optionalRoles: room.optionalRoles ?? defaultOptionalRoles,
     chat: room.chat || [], canChat: canChat(room, me), avatar: me.avatar ?? 0,
     me: me.id, role: me.role, instruction: roleInfo[me.role], alive: me.alive,
     acted: Boolean(room.actions[me.id]), canShoot: canShoot(room, me),
@@ -138,7 +140,10 @@ function closeVotingIfReady(room) {
 function start(room) {
   const count = room.players.length;
   const roles = Array(mafiaCount(room)).fill('Mafia');
-  roles.push('Medic', 'Sheriff', 'Jester');
+  const { jester, sheriff } = room.optionalRoles ?? defaultOptionalRoles;
+  roles.push('Medic');
+  if (sheriff) roles.push('Sheriff');
+  if (jester) roles.push('Jester');
   while (roles.length < count) roles.push(undefined);
   const rng = new Uint32Array(1);
   for (let i = roles.length - 1; i > 0; i--) {
@@ -183,12 +188,16 @@ async function api(request, db) {
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (['create', 'join'].includes(action) && (!name || name.length > 24)) return json({ error: 'Enter a nickname of 1 to 24 characters.' }, 400);
   if (action === 'create') {
+    const { jester = defaultOptionalRoles.jester, sheriff = defaultOptionalRoles.sheriff } = body;
+    if (typeof jester !== 'boolean' || typeof sheriff !== 'boolean') {
+      return json({ error: 'Choose whether to enable the Jester and Sheriff.' }, 400);
+    }
     const selected = body.mafiaCount ?? null;
     if (selected !== null && ![1, 2, 3].includes(selected)) {
       return json({ error: 'Choose Auto, 1, 2, or 3 Mafia members.' }, 400);
     }
     const me = player(name, avatar);
-    const room = { players: [me], host: me.id, mafiaCount: selected, phase: 'lobby', round: 0, ends: 0, actions: {}, log: [] };
+    const room = { players: [me], host: me.id, mafiaCount: selected, optionalRoles: { jester, sheriff }, phase: 'lobby', round: 0, ends: 0, actions: {}, log: [] };
     for (let i = 0; i < 16; i++) {
       const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
       const created = await db.prepare('INSERT INTO rooms (code, expires, state) VALUES (?, ?, ?) ON CONFLICT(code) DO UPDATE SET expires = excluded.expires, state = excluded.state, version = rooms.version + 1 WHERE rooms.expires <= ?')

@@ -57,6 +57,11 @@
         </select>
         <small id="mafiaHelp">Auto deals 1 with 4&ndash;8 players and 2 with 9&ndash;16.</small>
       </label>
+      <fieldset id="optionalRolesField" class="optional-roles">
+        <legend>Optional roles</legend>
+        <label class="role-toggle"><span>Jester</span><input id="jesterToggle" type="checkbox" role="switch" checked></label>
+        <label class="role-toggle"><span>Sheriff</span><input id="sheriffToggle" type="checkbox" role="switch" checked></label>
+      </fieldset>
       <details class="avatar-picker">
         <summary><span id="chosenAvatar" class="avatar" aria-hidden="true"></span><span>Choose your portrait<small id="avatarName"></small></span></summary>
         <div id="avatarGrid" class="avatar-grid" role="group" aria-label="Portrait choices"></div>
@@ -90,7 +95,7 @@
 </section>
 <section class="panel">
 <div class="row spread"><h2 id="phase"></h2><strong id="timer"></strong></div>
-<p id="description"></p><div id="role" class="role-note" hidden><div id="roleArt" class="role-art" aria-hidden="true"></div><div><span class="kicker" id="roleCaption">Your secret role</span><h3 id="roleName"></h3><p id="roleInstruction"></p></div></div>
+<p id="description"></p><p id="lobbyRoles" hidden></p><div id="role" class="role-note" hidden><div id="roleArt" class="role-art" aria-hidden="true"></div><div><span class="kicker" id="roleCaption">Your secret role</span><h3 id="roleName"></h3><p id="roleInstruction"></p></div></div>
 <button id="start" hidden>Start game</button>
 <div id="choices" class="row"></div>
 <details id="sheriffAction" class="sheriff-action" hidden>
@@ -285,7 +290,7 @@ function renderRoster(players, me, host) {
 }
 
 function render() {
-  const { phase, round, role, alive, acted, host, me, players, log, winner, winnerName, winReason, canShoot, instruction, mafiaCount, minimumPlayers = 4 } = state;
+  const { phase, round, role, alive, acted, host, me, players, log, winner, winnerName, winReason, canShoot, instruction, mafiaCount, optionalRoles, minimumPlayers = 4 } = state;
   el('entry').hidden = true;
   el('game').hidden = false;
   document.body.classList.add('in-game');
@@ -303,6 +308,13 @@ function render() {
     end: players.length >= minimumPlayers ? 'The host can start a rematch.' : 'A rematch needs at least ' + minimumPlayers + ' players.'
   };
   set('description', acted && canPick ? 'Choice locked in.' : description[phase]);
+  el('lobbyRoles').hidden = phase !== 'lobby';
+  if (phase === 'lobby') {
+    const enabled = [];
+    if (optionalRoles?.jester ?? true) enabled.push('Jester');
+    if (optionalRoles?.sheriff ?? true) enabled.push('Sheriff');
+    set('lobbyRoles', enabled.length ? enabled.join(' and ') + (enabled.length === 1 ? ' is in play.' : ' are in play.') : 'Mafia and Medic are the only special roles.');
+  }
   el('role').hidden = phase === 'lobby';
   el('roleArt').className = 'role-art ' + (role || 'Crew').toLowerCase();
   set('roleCaption', role ? 'Your secret role' : 'Your team');
@@ -444,6 +456,8 @@ function setRoomMode(mode) {
   el('hostMode').setAttribute('aria-pressed', String(!joining));
   el('joinMode').setAttribute('aria-pressed', String(joining));
   el('mafiaField').hidden = joining;
+  el('optionalRolesField').hidden = joining;
+  el('optionalRolesField').disabled = joining;
   el('mafiaCount').disabled = joining;
   el('pinField').hidden = !joining;
   el('pin').required = joining;
@@ -462,8 +476,13 @@ setRoomMode(el('pin').value ? 'join' : 'create');
 el('joinForm').onsubmit = event => {
   event.preventDefault();
   const data = { name: el('name').value, avatar: selectedAvatar };
-  if (roomMode === 'join') data.code = el('pin').value;
-  else if (el('mafiaCount').value) data.mafiaCount = Number(el('mafiaCount').value);
+  if (roomMode === 'join') {
+    data.code = el('pin').value;
+  } else {
+    if (el('mafiaCount').value) data.mafiaCount = Number(el('mafiaCount').value);
+    data.jester = el('jesterToggle').checked;
+    data.sheriff = el('sheriffToggle').checked;
+  }
   send(roomMode, data);
 };
 el('start').onclick = () => send('start');
