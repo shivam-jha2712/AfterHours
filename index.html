@@ -95,7 +95,7 @@
 <div id="choices" class="row"></div>
 </section>
 <div class="game-sidebar">
-  <section class="panel"><h2>Players</h2><ul id="players"></ul></section>
+  <section class="panel"><h2>Players</h2><p id="rosterStatus" role="status"></p><ul id="players"></ul></section>
   <section class="panel chat-panel" aria-labelledby="chatTitle">
     <h2 id="chatTitle">Room chat</h2>
     <p id="chatEmpty">No messages yet.</p>
@@ -143,6 +143,7 @@ let seat = null;
 let state = null;
 let inflight;
 let focusKey = '';
+let rosterKey = '';
 try {
   seat = JSON.parse(sessionStorage.getItem('after-hours-seat'));
   if (inviteCode && seat?.code !== inviteCode) seat = null;
@@ -164,11 +165,13 @@ async function request(action, extra) {
     state = data.state;
     audio.update(state, seat.code);
     render();
-    if (action === 'chat') set('chatStatus', '');
+    if (action === 'kick') set('rosterStatus', 'Player removed.');
+    else if (action === 'chat') set('chatStatus', '');
     else if (action !== 'state' || el('error').dataset.poll === 'true') set('error', '');
     return true;
   } catch (error) {
-    if (action === 'chat') set('chatStatus', error.message);
+    if (action === 'kick') set('rosterStatus', error.message);
+    else if (action === 'chat') set('chatStatus', error.message);
     else {
       el('error').dataset.poll = String(action === 'state');
       set('error', error.message);
@@ -195,6 +198,7 @@ function reset() {
   renderResult(null);
   chatKey = '';
   el('chatLog').replaceChildren();
+  set('rosterStatus', '');
   el('chatInput').value = '';
   set('chatStatus', '');
   focusKey = '';
@@ -226,6 +230,39 @@ function renderResult(winner) {
   }));
 }
 
+function renderRoster(players, me, host) {
+  const key = JSON.stringify([players, me, host]);
+  if (key === rosterKey) return;
+  rosterKey = key;
+  el('players').replaceChildren(...players.map(p => {
+    const item = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'roster-name';
+    name.textContent = p.name + (p.id === me ? ' (you)' : '') + (p.alive ? '' : ' | Out') +
+      (p.role ? ' | ' + p.role : '');
+    item.append(portraitNode(p.avatar), name);
+    if (p.inactive) {
+      const badge = document.createElement('small');
+      badge.textContent = p.inactive === 'disconnected' ? 'Inactive' : 'Missed vote';
+      name.append(badge);
+    }
+    if (host && p.id !== me && p.inactive) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary kick-player';
+      button.textContent = 'Kick';
+      button.setAttribute('aria-label', 'Kick ' + p.name);
+      button.onclick = async () => {
+        button.disabled = true;
+        await send('kick', { target: p.id });
+        button.disabled = false;
+      };
+      item.append(button);
+    }
+    return item;
+  }));
+}
+
 function render() {
   const { phase, round, role, alive, acted, host, me, players, log, winner, instruction, mafiaCount, minimumPlayers = 4 } = state;
   el('entry').hidden = true;
@@ -242,7 +279,7 @@ function render() {
     night: canPick ? (role === 'Medic' ? 'Who do you want to protect?' : 'Who should the Mafia eliminate?') : 'Wait for the night to end.',
     discussion: 'Discuss what happened in room chat or your call. Voting opens when the timer ends.',
     vote: 'Vote for someone to eliminate. Voting closes when everyone still in has voted. A tie leaves everyone in.',
-    end: 'The host can start a rematch with the same players.'
+    end: players.length >= minimumPlayers ? 'The host can start a rematch.' : 'A rematch needs at least ' + minimumPlayers + ' players.'
   };
   set('description', acted && canPick ? 'Choice locked in.' : description[phase]);
   el('role').hidden = phase === 'lobby';
@@ -256,13 +293,7 @@ function render() {
   el('start').hidden = !(host && ['lobby', 'end'].includes(phase));
   el('start').disabled = players.length < minimumPlayers;
   set('start', phase === 'end' ? 'Play again' : 'Start game');
-  el('players').replaceChildren(...players.map(p => {
-    const item = document.createElement('li');
-    item.append(portraitNode(p.avatar), document.createTextNode(
-      p.name + (p.id === me ? ' (you)' : '') + (p.alive ? '' : ' | Out') +
-      (p.role ? ' | ' + p.role : '')));
-    return item;
-  }));
+  renderRoster(players, me, host);
   list('log', log);
   el('history').hidden = !log.length;
   const key = JSON.stringify([phase, round, role, canPick, acted, players]);

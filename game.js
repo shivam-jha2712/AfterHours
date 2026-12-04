@@ -1,4 +1,6 @@
 const lifetime = 8 * 60 * 60 * 1000;
+const inactiveAfter = 30_000;
+const heartbeatInterval = 8_000;
 const phaseSeconds = { night: 20, discussion: 30, vote: 35, end: 0 };
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const roleInfo = {
@@ -30,7 +32,13 @@ function minimumPlayers(room) {
   return Math.max(4, 2 * mafiaCount(room) + 1);
 }
 
+function inactivity(player, now) {
+  if (now - player.lastSeen >= inactiveAfter) return 'disconnected';
+  if (player.missedVote) return 'missed-vote';
+}
+
 function snapshot(room, me) {
+  const now = Date.now();
   const canSeeMafia = p => p.role === 'Mafia' &&
     (room.phase === 'end' || !p.alive || me.role === 'Mafia');
   const { phase, round, ends, log, winner } = room;
@@ -39,9 +47,9 @@ function snapshot(room, me) {
     mafiaCount: mafiaCount(room), minimumPlayers: minimumPlayers(room),
     chat: room.chat || [], canChat: canChat(room, me), avatar: me.avatar ?? 0,
     me: me.id, role: me.role, instruction: roleInfo[me.role], alive: me.alive,
-    acted: Object.hasOwn(room.actions, me.id),
+    acted: Boolean(room.actions[me.id]),
     players: room.players.map(p => ({
-      id: p.id, name: p.name, avatar: p.avatar ?? 0, alive: p.alive,
+      id: p.id, name: p.name, avatar: p.avatar ?? 0, alive: p.alive, inactive: inactivity(p, now),
       role: canSeeMafia(p) ? p.role : undefined
     }))
   };
@@ -77,7 +85,7 @@ function eliminate(room, player) {
 
 function advance(room) {
   const find = id => room.players.find(p => p.id === id);
-  const actions = Object.entries(room.actions);
+  const actions = Object.entries(room.actions).filter(([, target]) => target !== null);
   const targets = role => actions.filter(([actor]) => find(actor).role === role).map(([, target]) => target);
   if (room.phase === 'night') {
     const target = find(choose(targets('Mafia')));
@@ -87,12 +95,19 @@ function advance(room) {
   } else if (room.phase === 'discussion') {
     setPhase(room, 'vote');
   } else if (room.phase === 'vote') {
+    for (const p of room.players) p.missedVote = p.alive && !Object.hasOwn(room.actions, p.id);
     const target = find(choose(actions.map(([, id]) => id)));
     room.log.unshift(target ? eliminate(room, target) : 'The vote had no winner. Everyone stays.');
     if (!checkWin(room)) {
       room.round++;
       setPhase(room, 'night');
     }
+  }
+}
+
+function closeVotingIfReady(room) {
+  if (room.phase === 'vote' && room.players.every(p => !p.alive || room.actions[p.id])) {
+    advance(room);
   }
 }
 
@@ -112,7 +127,11 @@ function start(room) {
     const j = draw % positions;
     [roles[i], roles[j]] = [roles[j], roles[i]];
   }
-  room.players.forEach((p, i) => { p.role = roles[i]; p.alive = true; });
+  room.players.forEach((p, i) => {
+    p.role = roles[i];
+    p.alive = true;
+    delete p.missedVote;
+  });
   room.round = 1;
   room.log = [];
   delete room.clues;
@@ -121,7 +140,7 @@ function start(room) {
 }
 
 function player(name, avatar) {
-  return { name, avatar, id: crypto.randomUUID(), token: crypto.randomUUID(), alive: true };
+  return { name, avatar, id: crypto.randomUUID(), token: crypto.randomUUID(), alive: true, lastSeen: Date.now() };
 }
 
 async function api(request, db) {
@@ -169,8 +188,34 @@ async function api(request, db) {
       changed = true;
     }
     if (!me) return json({ error: 'Your seat could not be restored.' }, 403);
+    const now = Date.now();
+    for (const p of room.players) {
+      if (p.lastSeen === undefined) {
+        p.lastSeen = now;
+        changed = true;
+      }
+    }
+    if (now - me.lastSeen >= heartbeatInterval) {
+      me.lastSeen = now;
+      changed = true;
+    }
     if (['night', 'discussion', 'vote'].includes(room.phase) && Date.now() >= room.ends) {
       advance(room);
+      changed = true;
+    }
+    if (action === 'kick') {
+      if (room.host !== me.id) return json({ error: 'Only the host can remove players.' }, 403);
+      const member = room.players.find(p => p.id === target && p.id !== room.host);
+      if (!member || !inactivity(member, now)) {
+        return json({ error: 'That player is no longer eligible to be removed.' }, 409);
+      }
+      room.players = room.players.filter(p => p.id !== member.id);
+      delete room.actions[member.id];
+      for (const [actor, selection] of Object.entries(room.actions)) {
+        if (selection === member.id) room.actions[actor] = null;
+      }
+      room.log.unshift(member.name + ' was removed for inactivity.');
+      if (['night', 'discussion', 'vote'].includes(room.phase) && !checkWin(room)) closeVotingIfReady(room);
       changed = true;
     }
     if (action === 'chat') {
@@ -180,6 +225,7 @@ async function api(request, db) {
       const now = Date.now();
       if (now - (me.lastChat || 0) < 1500) return json({ error: 'Wait a moment before sending another message.' }, 429);
       me.lastChat = now;
+      delete me.missedVote;
       room.chat = (room.chat || []).slice(-29);
       room.chat.push({ id: crypto.randomUUID(), player: me.id, name: me.name, avatar: me.avatar ?? 0, message });
       changed = true;
@@ -199,11 +245,10 @@ async function api(request, db) {
       const other = room.players.find(p => p.id === target && p.alive);
       const allowed = other && (room.phase === 'vote' ? other.id !== me.id :
         room.phase === 'night' && (me.role === 'Medic' || (me.role === 'Mafia' && other.role !== 'Mafia')));
-      if (!allowed || Object.hasOwn(room.actions, me.id)) return json({ error: 'That choice is unavailable.' }, 409);
+      if (!allowed || room.actions[me.id]) return json({ error: 'That choice is unavailable.' }, 409);
       room.actions[me.id] = target;
-      if (room.phase === 'vote' && room.players.every(p => !p.alive || Object.hasOwn(room.actions, p.id))) {
-        advance(room);
-      }
+      delete me.missedVote;
+      closeVotingIfReady(room);
       changed = true;
     }
     if (changed) {
