@@ -12,6 +12,9 @@ function normalizeOldMatch(room) {
     if (player.role === 'Crew' || player.role === 'Analyst') delete player.role;
   }
   if (room.winner === 'Spies') room.winner = 'Mafia';
+  room.log = room.log.map(entry => entry
+    .replace(/( was eliminated) \(Medic\)\.$/, '$1.')
+    .replace(/( was removed)\. Role: Medic\.$/, '$1.'));
 }
 function canChat(room, player) {
   return room.phase === 'lobby' || room.phase === 'end' ||
@@ -28,7 +31,8 @@ function minimumPlayers(room) {
 }
 
 function snapshot(room, me) {
-  const canSeeRole = p => room.phase === 'end' || !p.alive || (me.role === 'Mafia' && p.role === me.role);
+  const canSeeMafia = p => p.role === 'Mafia' &&
+    (room.phase === 'end' || !p.alive || me.role === 'Mafia');
   const { phase, round, ends, log, winner } = room;
   return {
     phase, round, ends, log, winner, host: room.host === me.id,
@@ -38,7 +42,7 @@ function snapshot(room, me) {
     acted: Object.hasOwn(room.actions, me.id),
     players: room.players.map(p => ({
       id: p.id, name: p.name, avatar: p.avatar ?? 0, alive: p.alive,
-      role: canSeeRole(p) ? p.role : undefined
+      role: canSeeMafia(p) ? p.role : undefined
     }))
   };
 }
@@ -68,7 +72,7 @@ function checkWin(room) {
 
 function eliminate(room, player) {
   player.alive = false;
-  return player.name + ' was eliminated' + (player.role ? ' (' + player.role + ')' : '') + '.';
+  return player.name + ' was eliminated' + (player.role === 'Mafia' ? ' (Mafia)' : '') + '.';
 }
 
 function advance(room) {
