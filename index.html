@@ -120,9 +120,9 @@
   </div>
   <h3>What happens each round</h3>
   <ol class="round-guide">
-    <li><h4>Night <small>45 sec</small></h4><p>The Mafia chooses who to eliminate, and the Medic chooses who to protect. The Mafia targets the player with the most Mafia votes. A tie or successful protection means everyone survives.</p></li>
-    <li><h4>Discussion <small>75 sec</small></h4><p>See what happened overnight. Talk through your suspicions in room chat or a voice call. Eliminated players sit out the rest of the match.</p></li>
-    <li><h4>Voting <small>35 sec</small></h4><p>Everyone still in picks one other player. The player with the most votes is eliminated. Their special role is revealed if they had one. If the vote ties, everyone stays.</p></li>
+    <li><h4>Night <small>20 sec</small></h4><p>The Mafia chooses who to eliminate, and the Medic chooses who to protect. The Mafia targets the player with the most Mafia votes. A tie or successful protection means everyone survives.</p></li>
+    <li><h4>Discussion <small>30 sec</small></h4><p>See what happened overnight. Talk through your suspicions in room chat or a voice call. Eliminated players sit out the rest of the match.</p></li>
+    <li><h4>Voting <small>Up to 35 sec</small></h4><p>Everyone still in picks one other player. Voting ends when all eligible players have voted or the timer runs out. The player with the most votes is eliminated. Their special role is revealed if they had one. If the vote ties, everyone stays.</p></li>
   </ol>
   <div class="win-guide"><p><strong>Crew and Medic win</strong> when every Mafia member is eliminated. Players with no special role are on the Crew team.</p><p><strong>Mafia wins</strong> when surviving Mafia members equal or outnumber everyone else still in.</p></div>
 </section>
@@ -241,7 +241,7 @@ function render() {
       (players.length < minimumPlayers ? 'At least ' + minimumPlayers + ' players are needed to start.' : 'Share the room code to invite more.'),
     night: canPick ? (role === 'Medic' ? 'Who do you want to protect?' : 'Who should the Mafia eliminate?') : 'Wait for the night to end.',
     discussion: 'Discuss what happened in room chat or your call. Voting opens when the timer ends.',
-    vote: 'Vote for someone to eliminate. A tie leaves everyone in.',
+    vote: 'Vote for someone to eliminate. Voting closes when everyone still in has voted. A tie leaves everyone in.',
     end: 'The host can start a rematch with the same players.'
   };
   set('description', acted && canPick ? 'Choice locked in.' : description[phase]);

@@ -1,4 +1,5 @@
 const lifetime = 8 * 60 * 60 * 1000;
+const phaseSeconds = { night: 20, discussion: 30, vote: 35, end: 0 };
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const roleInfo = {
   Mafia: 'At night, choose one player to eliminate. If the Mafia ties on a target, nobody is eliminated.',
@@ -50,9 +51,9 @@ function choose(ids) {
   return leaders.length === 1 ? leaders[0][0] : null;
 }
 
-function setPhase(room, phase, seconds) {
+function setPhase(room, phase) {
   room.phase = phase;
-  room.ends = Date.now() + seconds * 1000;
+  room.ends = Date.now() + phaseSeconds[phase] * 1000;
   room.actions = Object.create(null);
 }
 
@@ -61,7 +62,7 @@ function checkWin(room) {
   const mafia = living.filter(p => p.role === 'Mafia').length;
   if (mafia && mafia < living.length - mafia) return false;
   room.winner = mafia ? 'Mafia' : 'Crew';
-  setPhase(room, 'end', 0);
+  setPhase(room, 'end');
   return true;
 }
 
@@ -78,15 +79,15 @@ function advance(room) {
     const target = find(choose(targets('Mafia')));
     const protectedIds = targets('Medic');
     room.log.unshift(target && !protectedIds.includes(target.id) ? eliminate(room, target) : 'Everyone survived the night.');
-    if (!checkWin(room)) setPhase(room, 'discussion', 75);
+    if (!checkWin(room)) setPhase(room, 'discussion');
   } else if (room.phase === 'discussion') {
-    setPhase(room, 'vote', 35);
+    setPhase(room, 'vote');
   } else if (room.phase === 'vote') {
     const target = find(choose(actions.map(([, id]) => id)));
     room.log.unshift(target ? eliminate(room, target) : 'The vote had no winner. Everyone stays.');
     if (!checkWin(room)) {
       room.round++;
-      setPhase(room, 'night', 45);
+      setPhase(room, 'night');
     }
   }
 }
@@ -112,7 +113,7 @@ function start(room) {
   room.log = [];
   delete room.clues;
   room.winner = null;
-  setPhase(room, 'night', 45);
+  setPhase(room, 'night');
 }
 
 function player(name, avatar) {
@@ -196,6 +197,9 @@ async function api(request, db) {
         room.phase === 'night' && (me.role === 'Medic' || (me.role === 'Mafia' && other.role !== 'Mafia')));
       if (!allowed || Object.hasOwn(room.actions, me.id)) return json({ error: 'That choice is unavailable.' }, 409);
       room.actions[me.id] = target;
+      if (room.phase === 'vote' && room.players.every(p => !p.alive || Object.hasOwn(room.actions, p.id))) {
+        advance(room);
+      }
       changed = true;
     }
     if (changed) {
