@@ -93,6 +93,12 @@
 <p id="description"></p><div id="role" class="role-note" hidden><div id="roleArt" class="role-art" aria-hidden="true"></div><div><span class="kicker" id="roleCaption">Your secret role</span><h3 id="roleName"></h3><p id="roleInstruction"></p></div></div>
 <button id="start" hidden>Start game</button>
 <div id="choices" class="row"></div>
+<details id="sheriffAction" class="sheriff-action" hidden>
+  <summary>Sheriff&rsquo;s shot</summary>
+  <p>Hit Mafia to win for the Crew team. If your suspect is innocent, you&rsquo;re eliminated.</p>
+  <div id="shotChoices" class="row"></div>
+  <p id="shotStatus" role="status"></p>
+</details>
 </section>
 <div class="game-sidebar">
   <section class="panel"><h2>Players</h2><p id="rosterStatus" role="status"></p><ul id="players"></ul></section>
@@ -112,10 +118,12 @@
 </div>
 <section id="rules" class="panel" aria-labelledby="rulesTitle">
   <div class="guide-heading"><h2 id="rulesTitle">How to play</h2><p>Play with 4 to 16 people. Share a room code, talk in room chat or a voice call, and keep your role secret.</p></div>
-  <h3>The two special roles</h3>
+  <h3>Special roles</h3>
   <div class="role-grid special-roles">
     <article class="guide-card"><div class="role-art mafia" aria-hidden="true"></div><div class="guide-copy"><h4>Mafia</h4><p>See who else is Mafia. At night, choose a player outside your team to eliminate. During discussion and voting, blend in with the crew.</p></div></article>
     <article class="guide-card"><div class="role-art medic" aria-hidden="true"></div><div class="guide-copy"><h4>Medic</h4><p>At night, pick one player to protect. You can pick yourself. If the Mafia targets your protected player, everyone survives the night.</p></div></article>
+    <article class="guide-card"><div class="role-art sheriff" aria-hidden="true"></div><div class="guide-copy"><h4>Sheriff</h4><p>Take one shot during Discussion or Voting. Hit Mafia to win for the Crew, Medic and Sheriff. Hit anyone else and you are eliminated. The suspect stays in.</p></div></article>
+    <article class="guide-card"><div class="role-art jester" aria-hidden="true"></div><div class="guide-copy"><h4>Jester</h4><p>Act suspicious and try to pass for Mafia. If the group votes you out or the Mafia eliminates you, you win on your own.</p></div></article>
 
   </div>
   <h3>What happens each round</h3>
@@ -124,7 +132,11 @@
     <li><h4>Discussion <small>30 sec</small></h4><p>See what happened overnight. Talk through your suspicions in room chat or a voice call. Eliminated players sit out the rest of the match.</p></li>
     <li><h4>Voting <small>Up to 35 sec</small></h4><p>Everyone still in picks one other player. Voting ends when all eligible players have voted or the timer runs out. Missing a vote counts as an abstention. The player with the most votes is eliminated. Eliminated Mafia members are revealed. The Medic's identity stays private. If the vote ties, everyone stays.</p></li>
   </ol>
-  <div class="win-guide"><p><strong>Crew and Medic win</strong> when every Mafia member is eliminated. Players with no special role are on the Crew team.</p><p><strong>Mafia wins</strong> when surviving Mafia members equal or outnumber everyone else still in.</p></div>
+    <div class="win-guide">
+    <p><strong>Crew team wins</strong> when every Mafia member is eliminated or the Sheriff shoots Mafia. The Medic and Sheriff are on the Crew team.</p>
+    <p><strong>Mafia wins</strong> when surviving Mafia members equal or outnumber everyone else still in.</p>
+    <p><strong>Jester wins</strong> by being eliminated in play, ending the match immediately.</p>
+  </div>
 </section>
 </main>
 <script>/* GAME_AUDIO */
@@ -167,11 +179,13 @@ async function request(action, extra) {
     render();
     if (action === 'kick') set('rosterStatus', 'Player removed.');
     else if (action === 'chat') set('chatStatus', '');
+    else if (action === 'shoot') set('shotStatus', '');
     else if (action !== 'state' || el('error').dataset.poll === 'true') set('error', '');
     return true;
   } catch (error) {
     if (action === 'kick') set('rosterStatus', error.message);
     else if (action === 'chat') set('chatStatus', error.message);
+    else if (action === 'shoot') set('shotStatus', error.message);
     else {
       el('error').dataset.poll = String(action === 'state');
       set('error', error.message);
@@ -212,15 +226,22 @@ function timer() {
   set('timer', state?.ends > 0 && state.phase !== 'end' ? Math.max(0, Math.ceil((state.ends - Date.now()) / 1000)) + 's' : '');
 }
 
-function renderResult(winner) {
+const winnerTitles = { Mafia: 'Mafia wins', Crew: 'Crew team wins', Jester: 'Jester wins' };
+
+function renderResult(winner, winnerName, winReason) {
   const result = el('matchResult');
-  const team = winner === 'Mafia' ? 'mafia' : winner === 'Crew' ? 'crew' : '';
+  const team = Object.hasOwn(winnerTitles, winner) ? winner.toLowerCase() : '';
   if ((result.dataset.winner || '') === team) return;
   result.dataset.winner = team;
   result.hidden = !team;
   if (!team) return;
-  set('resultTitle', team === 'mafia' ? 'Mafia wins' : 'Crew and Medic win');
-  set('resultText', team === 'mafia' ? 'The Mafia controls the room.' : 'Every Mafia member was found.');
+  set('resultTitle', winnerTitles[winner]);
+  const outcome = {
+    Mafia: 'The Mafia controls the room.',
+    Crew: winReason === 'sheriff-shot' ? 'The Sheriff hit a Mafia member.' : 'Every Mafia member was eliminated.',
+    Jester: winnerName + ' was eliminated and wins alone.'
+  };
+  set('resultText', outcome[winner]);
   el('resultParticles').replaceChildren(...Array.from({ length: 28 }, (_, index) => {
     const particle = document.createElement('i');
     particle.style.setProperty('--x', (index * 37 % 100) + '%');
@@ -264,14 +285,14 @@ function renderRoster(players, me, host) {
 }
 
 function render() {
-  const { phase, round, role, alive, acted, host, me, players, log, winner, instruction, mafiaCount, minimumPlayers = 4 } = state;
+  const { phase, round, role, alive, acted, host, me, players, log, winner, winnerName, winReason, canShoot, instruction, mafiaCount, minimumPlayers = 4 } = state;
   el('entry').hidden = true;
   el('game').hidden = false;
   document.body.classList.add('in-game');
   set('roomCode', seat.code);
   tableView.update(state);
-  renderResult(phase === 'end' ? winner : null);
-  set('phase', { lobby: 'Waiting for players', night: 'Night ' + round, discussion: 'Discussion ' + round, vote: 'Voting ' + round, end: winner === 'Mafia' ? 'Mafia wins' : 'Crew and Medic win' }[phase]);
+  renderResult(phase === 'end' ? winner : null, winnerName, winReason);
+  set('phase', { lobby: 'Waiting for players', night: 'Night ' + round, discussion: 'Discussion ' + round, vote: 'Voting ' + round, end: winnerTitles[winner] || 'Match ended' }[phase]);
   const canPick = alive && (phase === 'vote' || phase === 'night' && (role === 'Mafia' || role === 'Medic'));
   const description = {
     lobby: players.length + ' joined · ' + mafiaCount + ' Mafia ' + (mafiaCount === 1 ? 'member' : 'members') + '. ' +
@@ -283,7 +304,7 @@ function render() {
   };
   set('description', acted && canPick ? 'Choice locked in.' : description[phase]);
   el('role').hidden = phase === 'lobby';
-  el('roleArt').className = 'role-art ' + ({ Mafia: 'mafia', Medic: 'medic' }[role] || 'crew');
+  el('roleArt').className = 'role-art ' + (role || 'Crew').toLowerCase();
   set('roleCaption', role ? 'Your secret role' : 'Your team');
   set('roleName', role || 'Crew');
   set('roleInstruction', alive
@@ -296,7 +317,12 @@ function render() {
   renderRoster(players, me, host);
   list('log', log);
   el('history').hidden = !log.length;
-  const key = JSON.stringify([phase, round, role, canPick, acted, players]);
+  el('sheriffAction').hidden = !canShoot;
+  if (!canShoot) {
+    el('sheriffAction').open = false;
+    set('shotStatus', '');
+  }
+  const key = JSON.stringify([phase, round, role, canPick, canShoot, acted, players]);
   if (key !== focusKey) {
     focusKey = key;
     const candidates = canPick && !acted ? players.filter(p => p.alive &&
@@ -305,6 +331,15 @@ function render() {
     el('choices').replaceChildren(...candidates.map(p => {
       const button = document.createElement('button'); button.className = 'secondary'; button.textContent = p.name + (p.id === me ? ' (you)' : '');
       button.onclick = () => send('pick', { target: p.id, phase, round });
+      return button;
+    }));
+    const suspects = canShoot ? players.filter(p => p.alive && p.id !== me) : [];
+    el('shotChoices').replaceChildren(...suspects.map(p => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary';
+      button.textContent = 'Shoot ' + p.name;
+      button.onclick = () => send('shoot', { target: p.id, phase, round });
       return button;
     }));
   }

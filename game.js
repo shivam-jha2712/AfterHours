@@ -5,7 +5,9 @@ const phaseSeconds = { night: 20, discussion: 30, vote: 35, end: 0 };
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const roleInfo = {
   Mafia: 'At night, choose one player to eliminate. If the Mafia ties on a target, nobody is eliminated.',
-  Medic: 'At night, choose one player to protect from the Mafia. You can protect yourself.'
+  Medic: 'At night, choose one player to protect from the Mafia. You can protect yourself.',
+  Jester: 'Act like Mafia and try to get eliminated. If you are eliminated in play, you win on your own.',
+  Sheriff: 'You can shoot one suspect during Discussion or Voting. Hit Mafia to win for the Crew team. Hit anyone else and you are eliminated.'
 };
 
 function normalizeOldMatch(room) {
@@ -21,6 +23,10 @@ function normalizeOldMatch(room) {
 function canChat(room, player) {
   return room.phase === 'lobby' || room.phase === 'end' ||
     (player.alive && ['discussion', 'vote'].includes(room.phase));
+}
+
+function canShoot(room, player) {
+  return player.role === 'Sheriff' && player.alive && ['discussion', 'vote'].includes(room.phase);
 }
 
 function mafiaCount(room) {
@@ -40,13 +46,13 @@ function snapshot(room, me) {
   const now = Date.now();
   const canSeeMafia = p => p.role === 'Mafia' &&
     (room.phase === 'end' || !p.alive || me.role === 'Mafia');
-  const { phase, round, ends, log, winner } = room;
+  const { phase, round, ends, log, winner, winnerName, winReason } = room;
   return {
-    phase, round, ends, log, winner, host: room.host === me.id,
+    phase, round, ends, log, winner, winnerName, winReason, host: room.host === me.id,
     mafiaCount: mafiaCount(room), minimumPlayers: minimumPlayers(room),
     chat: room.chat || [], canChat: canChat(room, me), avatar: me.avatar ?? 0,
     me: me.id, role: me.role, instruction: roleInfo[me.role], alive: me.alive,
-    acted: Boolean(room.actions[me.id]),
+    acted: Boolean(room.actions[me.id]), canShoot: canShoot(room, me),
     players: room.players.map(p => ({
       id: p.id, name: p.name, avatar: p.avatar ?? 0, alive: p.alive, inactive: isInactive(p, now),
       role: canSeeMafia(p) ? p.role : undefined
@@ -68,18 +74,36 @@ function setPhase(room, phase) {
   room.actions = Object.create(null);
 }
 
+function finishMatch(room, winner) {
+  room.winner = winner;
+  setPhase(room, 'end');
+}
+
 function checkWin(room) {
   const living = room.players.filter(p => p.alive);
   const mafia = living.filter(p => p.role === 'Mafia').length;
   if (mafia && mafia < living.length - mafia) return false;
-  room.winner = mafia ? 'Mafia' : 'Crew';
-  setPhase(room, 'end');
+  finishMatch(room, mafia ? 'Mafia' : 'Crew');
   return true;
 }
 
-function eliminate(room, player) {
+function eliminate(room, player, note = '') {
   player.alive = false;
-  return player.name + ' was eliminated' + (player.role === 'Mafia' ? ' (Mafia)' : '') + '.';
+  if (player.role === 'Jester') {
+    room.log.unshift(player.name + ' was eliminated and won as the Jester.');
+    room.winnerName = player.name;
+    finishMatch(room, 'Jester');
+    return;
+  }
+  const reveal = player.role === 'Mafia' ? ' (Mafia)' : '';
+  room.log.unshift(player.name + ' was eliminated' + reveal + note + '.');
+}
+
+function clearActionsFor(room, id) {
+  delete room.actions[id];
+  for (const [actor, selection] of Object.entries(room.actions)) {
+    if (selection === id) delete room.actions[actor];
+  }
 }
 
 function advance(room) {
@@ -89,14 +113,16 @@ function advance(room) {
   if (room.phase === 'night') {
     const target = find(choose(targets('Mafia')));
     const protectedIds = targets('Medic');
-    room.log.unshift(target && !protectedIds.includes(target.id) ? eliminate(room, target) : 'Everyone survived the night.');
-    if (!checkWin(room)) setPhase(room, 'discussion');
+    if (target && !protectedIds.includes(target.id)) eliminate(room, target);
+    else room.log.unshift('Everyone survived the night.');
+    if (room.phase !== 'end' && !checkWin(room)) setPhase(room, 'discussion');
   } else if (room.phase === 'discussion') {
     setPhase(room, 'vote');
   } else if (room.phase === 'vote') {
     const target = find(choose(actions.map(([, id]) => id)));
-    room.log.unshift(target ? eliminate(room, target) : 'The vote had no winner. Everyone stays.');
-    if (!checkWin(room)) {
+    if (target) eliminate(room, target);
+    else room.log.unshift('The vote had no winner. Everyone stays.');
+    if (room.phase !== 'end' && !checkWin(room)) {
       room.round++;
       setPhase(room, 'night');
     }
@@ -112,7 +138,7 @@ function closeVotingIfReady(room) {
 function start(room) {
   const count = room.players.length;
   const roles = Array(mafiaCount(room)).fill('Mafia');
-  roles.push('Medic');
+  roles.push('Medic', 'Sheriff', 'Jester');
   while (roles.length < count) roles.push(undefined);
   const rng = new Uint32Array(1);
   for (let i = roles.length - 1; i > 0; i--) {
@@ -133,6 +159,8 @@ function start(room) {
   room.log = [];
   delete room.clues;
   room.winner = null;
+  delete room.winnerName;
+  delete room.winReason;
   setPhase(room, 'night');
 }
 
@@ -207,10 +235,7 @@ async function api(request, db) {
         return json({ error: 'That player is no longer eligible to be removed.' }, 409);
       }
       room.players = room.players.filter(p => p.id !== member.id);
-      delete room.actions[member.id];
-      for (const [actor, selection] of Object.entries(room.actions)) {
-        if (selection === member.id) delete room.actions[actor];
-      }
+      clearActionsFor(room, member.id);
       room.log.unshift(member.name + ' was removed for inactivity.');
       if (['night', 'discussion', 'vote'].includes(room.phase) && !checkWin(room)) closeVotingIfReady(room);
       changed = true;
@@ -235,6 +260,23 @@ async function api(request, db) {
         return json({ error: 'This Mafia setting needs at least ' + required + ' players.' }, 409);
       }
       start(room);
+      changed = true;
+    }
+    if (action === 'shoot') {
+      if (!canShoot(room, me) || phase !== room.phase || round !== room.round) {
+        return json({ error: 'The Sheriff can only shoot during live discussion or voting.' }, 409);
+      }
+      const suspect = room.players.find(p => p.id === target && p.id !== me.id && p.alive);
+      if (!suspect) return json({ error: 'Choose another player who is still in.' }, 409);
+      if (suspect.role === 'Mafia') {
+        eliminate(room, suspect, ' by the Sheriff');
+        room.winReason = 'sheriff-shot';
+        finishMatch(room, 'Crew');
+      } else {
+        eliminate(room, me, ' after shooting an innocent player');
+        clearActionsFor(room, me.id);
+        if (!checkWin(room)) closeVotingIfReady(room);
+      }
       changed = true;
     }
     if (action === 'pick' && phase === room.phase && round === room.round && me.alive) {
