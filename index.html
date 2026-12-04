@@ -128,7 +128,7 @@
     <article class="guide-card"><div class="role-art mafia" aria-hidden="true"></div><div class="guide-copy"><h4>Mafia</h4><p>See who else is Mafia. At night, choose a player outside your team to eliminate. During discussion and voting, blend in with the crew.</p></div></article>
     <article class="guide-card"><div class="role-art medic" aria-hidden="true"></div><div class="guide-copy"><h4>Medic</h4><p>At night, pick one player to protect. You can pick yourself. If the Mafia targets your protected player, everyone survives the night.</p></div></article>
     <article class="guide-card"><div class="role-art sheriff" aria-hidden="true"></div><div class="guide-copy"><h4>Sheriff</h4><p>Take one shot during Discussion or Voting. Hit Mafia to win for the Crew, Medic and Sheriff. Hit anyone else and you are eliminated. The suspect stays in.</p></div></article>
-    <article class="guide-card"><div class="role-art jester" aria-hidden="true"></div><div class="guide-copy"><h4>Jester</h4><p>Act suspicious and try to pass for Mafia. If the group votes you out or the Mafia eliminates you, you win on your own.</p></div></article>
+    <article class="guide-card"><div class="role-art jester" aria-hidden="true"></div><div class="guide-copy"><h4>Jester</h4><p>Act suspicious and try to pass for Mafia. You win alone if the group votes you out. A night elimination ends your run.</p></div></article>
 
   </div>
   <h3>What happens each round</h3>
@@ -140,7 +140,7 @@
     <div class="win-guide">
     <p><strong>Crew team wins</strong> when every Mafia member is eliminated or the Sheriff shoots Mafia. The Medic and Sheriff are on the Crew team.</p>
     <p><strong>Mafia wins</strong> when surviving Mafia members equal or outnumber everyone else still in.</p>
-    <p><strong>Jester wins</strong> by being eliminated in play, ending the match immediately.</p>
+    <p><strong>Jester wins</strong> only by being voted out, ending the match immediately.</p>
   </div>
 </section>
 </main>
@@ -244,7 +244,7 @@ function renderResult(winner, winnerName, winReason) {
   const outcome = {
     Mafia: 'The Mafia controls the room.',
     Crew: winReason === 'sheriff-shot' ? 'The Sheriff hit a Mafia member.' : 'Every Mafia member was eliminated.',
-    Jester: winnerName + ' was eliminated and wins alone.'
+    Jester: winnerName + ' was voted out and wins alone.'
   };
   set('resultText', outcome[winner]);
   el('resultParticles').replaceChildren(...Array.from({ length: 28 }, (_, index) => {

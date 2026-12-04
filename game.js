@@ -7,7 +7,7 @@ const json = (body, status = 200) => Response.json(body, { status, headers: { 'C
 const roleInfo = {
   Mafia: 'At night, choose one player to eliminate. If the Mafia ties on a target, nobody is eliminated.',
   Medic: 'At night, choose one player to protect from the Mafia. You can protect yourself.',
-  Jester: 'Act like Mafia and try to get eliminated. If you are eliminated in play, you win on your own.',
+  Jester: 'Act like Mafia and get the group to vote you out. You win alone only if they do. A night elimination ends your run.',
   Sheriff: 'You can shoot one suspect during Discussion or Voting. Hit Mafia to win for the Crew team. Hit anyone else and you are eliminated.'
 };
 
@@ -91,12 +91,6 @@ function checkWin(room) {
 
 function eliminate(room, player, note = '') {
   player.alive = false;
-  if (player.role === 'Jester') {
-    room.log.unshift(player.name + ' was eliminated and won as the Jester.');
-    room.winnerName = player.name;
-    finishMatch(room, 'Jester');
-    return;
-  }
   const reveal = player.role === 'Mafia' ? ' (Mafia)' : '';
   room.log.unshift(player.name + ' was eliminated' + reveal + note + '.');
 }
@@ -117,14 +111,20 @@ function advance(room) {
     const protectedIds = targets('Medic');
     if (target && !protectedIds.includes(target.id)) eliminate(room, target);
     else room.log.unshift('Everyone survived the night.');
-    if (room.phase !== 'end' && !checkWin(room)) setPhase(room, 'discussion');
+    if (!checkWin(room)) setPhase(room, 'discussion');
   } else if (room.phase === 'discussion') {
     setPhase(room, 'vote');
   } else if (room.phase === 'vote') {
     const target = find(choose(actions.map(([, id]) => id)));
+    if (target?.role === 'Jester') {
+      eliminate(room, target, ' by vote and won as the Jester');
+      room.winnerName = target.name;
+      finishMatch(room, 'Jester');
+      return;
+    }
     if (target) eliminate(room, target);
     else room.log.unshift('The vote had no winner. Everyone stays.');
-    if (room.phase !== 'end' && !checkWin(room)) {
+    if (!checkWin(room)) {
       room.round++;
       setPhase(room, 'night');
     }
