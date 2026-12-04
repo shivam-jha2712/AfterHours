@@ -122,7 +122,7 @@
   <ol class="round-guide">
     <li><h4>Night <small>20 sec</small></h4><p>The Mafia chooses who to eliminate, and the Medic chooses who to protect. The Mafia targets the player with the most Mafia votes. A tie or successful protection means everyone survives.</p></li>
     <li><h4>Discussion <small>30 sec</small></h4><p>See what happened overnight. Talk through your suspicions in room chat or a voice call. Eliminated players sit out the rest of the match.</p></li>
-    <li><h4>Voting <small>Up to 35 sec</small></h4><p>Everyone still in picks one other player. Voting ends when all eligible players have voted or the timer runs out. The player with the most votes is eliminated. Eliminated Mafia members are revealed. The Medic's identity stays private. If the vote ties, everyone stays.</p></li>
+    <li><h4>Voting <small>Up to 35 sec</small></h4><p>Everyone still in picks one other player. Voting ends when all eligible players have voted or the timer runs out. Missing a vote counts as an abstention. The player with the most votes is eliminated. Eliminated Mafia members are revealed. The Medic's identity stays private. If the vote ties, everyone stays.</p></li>
   </ol>
   <div class="win-guide"><p><strong>Crew and Medic win</strong> when every Mafia member is eliminated. Players with no special role are on the Crew team.</p><p><strong>Mafia wins</strong> when surviving Mafia members equal or outnumber everyone else still in.</p></div>
 </section>
@@ -243,7 +243,7 @@ function renderRoster(players, me, host) {
     item.append(portraitNode(p.avatar), name);
     if (p.inactive) {
       const badge = document.createElement('small');
-      badge.textContent = p.inactive === 'disconnected' ? 'Inactive' : 'Missed vote';
+      badge.textContent = 'Inactive';
       name.append(badge);
     }
     if (host && p.id !== me && p.inactive) {

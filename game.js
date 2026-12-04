@@ -32,9 +32,8 @@ function minimumPlayers(room) {
   return Math.max(4, 2 * mafiaCount(room) + 1);
 }
 
-function inactivity(player, now) {
-  if (now - player.lastSeen >= inactiveAfter) return 'disconnected';
-  if (player.missedVote) return 'missed-vote';
+function isInactive(player, now) {
+  return now - player.lastSeen >= inactiveAfter;
 }
 
 function snapshot(room, me) {
@@ -49,7 +48,7 @@ function snapshot(room, me) {
     me: me.id, role: me.role, instruction: roleInfo[me.role], alive: me.alive,
     acted: Boolean(room.actions[me.id]),
     players: room.players.map(p => ({
-      id: p.id, name: p.name, avatar: p.avatar ?? 0, alive: p.alive, inactive: inactivity(p, now),
+      id: p.id, name: p.name, avatar: p.avatar ?? 0, alive: p.alive, inactive: isInactive(p, now),
       role: canSeeMafia(p) ? p.role : undefined
     }))
   };
@@ -95,7 +94,6 @@ function advance(room) {
   } else if (room.phase === 'discussion') {
     setPhase(room, 'vote');
   } else if (room.phase === 'vote') {
-    for (const p of room.players) p.missedVote = p.alive && !Object.hasOwn(room.actions, p.id);
     const target = find(choose(actions.map(([, id]) => id)));
     room.log.unshift(target ? eliminate(room, target) : 'The vote had no winner. Everyone stays.');
     if (!checkWin(room)) {
@@ -130,7 +128,6 @@ function start(room) {
   room.players.forEach((p, i) => {
     p.role = roles[i];
     p.alive = true;
-    delete p.missedVote;
   });
   room.round = 1;
   room.log = [];
@@ -206,13 +203,13 @@ async function api(request, db) {
     if (action === 'kick') {
       if (room.host !== me.id) return json({ error: 'Only the host can remove players.' }, 403);
       const member = room.players.find(p => p.id === target && p.id !== room.host);
-      if (!member || !inactivity(member, now)) {
+      if (!member || !isInactive(member, now)) {
         return json({ error: 'That player is no longer eligible to be removed.' }, 409);
       }
       room.players = room.players.filter(p => p.id !== member.id);
       delete room.actions[member.id];
       for (const [actor, selection] of Object.entries(room.actions)) {
-        if (selection === member.id) room.actions[actor] = null;
+        if (selection === member.id) delete room.actions[actor];
       }
       room.log.unshift(member.name + ' was removed for inactivity.');
       if (['night', 'discussion', 'vote'].includes(room.phase) && !checkWin(room)) closeVotingIfReady(room);
@@ -225,7 +222,6 @@ async function api(request, db) {
       const now = Date.now();
       if (now - (me.lastChat || 0) < 1500) return json({ error: 'Wait a moment before sending another message.' }, 429);
       me.lastChat = now;
-      delete me.missedVote;
       room.chat = (room.chat || []).slice(-29);
       room.chat.push({ id: crypto.randomUUID(), player: me.id, name: me.name, avatar: me.avatar ?? 0, message });
       changed = true;
@@ -247,7 +243,6 @@ async function api(request, db) {
         room.phase === 'night' && (me.role === 'Medic' || (me.role === 'Mafia' && other.role !== 'Mafia')));
       if (!allowed || room.actions[me.id]) return json({ error: 'That choice is unavailable.' }, 409);
       room.actions[me.id] = target;
-      delete me.missedVote;
       closeVotingIfReady(room);
       changed = true;
     }
