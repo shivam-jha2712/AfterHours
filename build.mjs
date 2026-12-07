@@ -12,6 +12,8 @@ const files = {
   '/walnut.jpg': ['media/walnut.jpg', 'image/jpeg'],
   '/cigar-wrapper.png': ['media/cigar-wrapper.png', 'image/png'],
   '/roles.jpg': ['roles.jpg', 'image/jpeg'],
+  '/role-jester.jpg': ['media/role-jester.jpg', 'image/jpeg'],
+  '/role-sheriff.jpg': ['media/role-sheriff.jpg', 'image/jpeg'],
   '/avatars.jpg': ['media/avatars.jpg', 'image/jpeg'],
   '/seated-avatars.webp': ['media/seated-avatars.webp', 'image/webp'],
   '/favicon.ico': ['icons/favicon.ico', 'image/vnd.microsoft.icon'],

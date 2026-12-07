@@ -177,18 +177,9 @@ body.in-game .phase-strip{display:none}
 .roster-name{min-width:0;flex:1;overflow-wrap:anywhere}
 .roster-name small{display:block;color:var(--muted);font-size:.875rem}
 .kick-player{flex:none;min-height:40px;padding:5px 10px;font-size:.875rem}
-.role-art.sheriff,.role-art.jester{
-  display:grid;place-items:center;background-image:radial-gradient(ellipse at center,#5d3840,#21151b 76%);
-  color:#ffd498
-}
-.role-art.sheriff::after,.role-art.jester::after{
-  display:grid;place-items:center;width:46%;aspect-ratio:1;font:700 clamp(1.4rem,5vw,4rem)/1 Georgia,serif;
-  text-shadow:0 2px 6px #1a0d12
-}
-.role-art.sheriff::after{content:'\2605';border:1px solid #af8065;border-radius:50%}
-.role-art.jester{background-image:radial-gradient(ellipse at center,#57335e,#21151b 76%);color:#f2c2ed}
-.role-art.jester::after{content:'\2666';border:1px solid #956e98;border-radius:20%}
-.role-note .role-art.sheriff::after,.role-note .role-art.jester::after{font-size:1.25rem}
+.role-art.sheriff,.role-art.jester{background-position:center;background-size:cover}
+.role-art.sheriff{background-image:url('/role-sheriff.jpg')}
+.role-art.jester{background-image:url('/role-jester.jpg')}
 .sheriff-action{margin-top:16px;padding:12px;border:1px solid #8c644e;border-radius:12px;background:#21171b}
 .sheriff-action summary{cursor:pointer;font-weight:750;color:#ffd49b}
 .sheriff-action p{margin:9px 0}
